@@ -61,14 +61,16 @@ def stage_kit():
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--language', default=LANGUAGE, help='Language, for example de or zh-CN')
     p.add_argument('--preview-only', action='store_true')
     p.add_argument('apps', nargs='*')
     a = p.parse_args()
     ids = a.apps or sorted(d for d in os.listdir(APPS) if os.path.exists(os.path.join(APPS, d, 'app.json')))
-    stage_kit()
+    if a.language == LANGUAGE:
+        stage_kit()
     for i in ids:
         stage_lib(i)
-        kit.build(i, LANGUAGE, preview_only=a.preview_only)
+        kit.build(i, a.language, preview_only=a.preview_only)
 
 
 if __name__ == '__main__':
