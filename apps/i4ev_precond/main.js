@@ -175,7 +175,8 @@ function startUi(ctx, eng) {
     function drawNow(cv, t, v) {
         const warmAt = settings.get('warmAt'), c = v.cells, Tm = c ? c.min : null;
         const s = stateOf(Tm, warmAt);
-        const r = G.panel(cv, t, 24, 44, 760, 468, 'Akkuzellen');
+        const pc = U.cols(cv, [[760, 1], [768, 1]]);
+        const r = G.panel(cv, t, pc[0].x, 44, pc[0].w, 468, 'Akkuzellen');
         U.tag(cv, t, r.x + 24, r.y + 92, s[0], col(t, s[1]), 26);
         if (s[2]) cv.text(s[2], r.x + r.w - 24, r.y + 92, 22, t.dim, { align: 'right' });
         U.big(cv, t, r.x + 24, r.y + 226, isNum(Tm) ? F(T(Tm), 1) : '--', tU(), 120, col(t, s[1]));
@@ -190,14 +191,15 @@ function startUi(ctx, eng) {
         rows.forEach((x, i) => U.row(cv, t, r.x + 24, r.w - 48, r.y + 384 + i * 36, x[0], x[1]));
 
         // what DC charging gives now, and when warm
-        const rr = G.panel(cv, t, 808, 44, 768, 468, 'DC-Laden ab ' + (isNum(v.soc) ? F(v.soc, 0) + ' %' : '--'));
+        const rr = G.panel(cv, t, pc[1].x, 44, pc[1].w, 468, 'DC-Laden ab ' + (isNum(v.soc) ? F(v.soc, 0) + ' %' : '--'));
         const target = Number(settings.get('target')), o = opts(v), warmT = Math.max(warmAt, 30);
         const kwNow = isNum(v.soc) && isNum(Tm) ? M.expectKw(v.soc, Tm, o) : null, kwWarm = isNum(v.soc) ? M.expectKw(v.soc, warmT, o) : null;
         const mNow = isNum(Tm) ? M.chargeMinutes(v.soc, target, Tm, o) : null, mWarm = M.chargeMinutes(v.soc, target, warmT, o);
+        const xw = rr.x + Math.round(rr.w / 2) + 20;          // the second column: from the panel's middle
         cv.text('JETZT', rr.x + 24, rr.y + 92, 20, t.dim, { font: 'bold', spacing: 1.5 });
-        cv.text('WARM', rr.x + 404, rr.y + 92, 20, t.dim, { font: 'bold', spacing: 1.5 });
+        cv.text('WARM', xw, rr.y + 92, 20, t.dim, { font: 'bold', spacing: 1.5 });
         U.big(cv, t, rr.x + 24, rr.y + 190, isNum(kwNow) ? F(kwNow, 0) : '--', 'kW', 96, col(t, s[1]));
-        U.big(cv, t, rr.x + 404, rr.y + 190, isNum(kwWarm) ? F(kwWarm, 0) : '--', 'kW', 96, U.GO);
+        U.big(cv, t, xw, rr.y + 190, isNum(kwWarm) ? F(kwWarm, 0) : '--', 'kW', 96, U.GO);
         const lost = mNow && mWarm ? mNow.min - mWarm.min : null;
         const rows2 = [
             ['Bis ' + target + ' % jetzt', mNow ? C.dur(mNow.min * 60000) : '--'],
@@ -218,7 +220,8 @@ function startUi(ctx, eng) {
 
     function drawPlan(cv, t, v) {
         const warmAt = settings.get('warmAt'), c = v.cells, Tm = c ? c.min : null, o = opts(v), target = Number(settings.get('target'));
-        const r = G.panel(cv, t, 24, 44, 900, 468, 'Erwartete DC-Leistung');
+        const pc = U.cols(cv, [[900, 3], [628, 1]]);
+        const r = G.panel(cv, t, pc[0].x, 44, pc[0].w, 468, 'Erwartete DC-Leistung');
         const curve = (temp) => { const pts = []; for (let q = 0; q <= 100; q += 2) pts.push([q, M.expectKw(q, temp, o)]); return pts; };
         const warmT = Math.max(warmAt, 30), now = isNum(Tm) ? curve(Tm) : [], warm = curve(warmT);
         const ch = U.chart(cv, t, r.x + 16, r.y + 60, r.w - 32, r.h - 76, {
@@ -230,7 +233,7 @@ function startUi(ctx, eng) {
         cv.fillRect(r.x + 660, r.y + 33, 26, 2, U.GO); cv.text('warm (' + fmtT(warmT) + ')', r.x + 694, r.y + 40, 18, t.dim);
 
         // arriving in 10 / 20 / 30 minutes at the warming rate now (the charge falling about 0.4 % a minute when driving)
-        const rr = G.panel(cv, t, 948, 44, 628, 468, 'Ankunft in ...');
+        const rr = G.panel(cv, t, pc[1].x, 44, pc[1].w, 468, 'Ankunft in ...');
         const rate = isNum(v.rate) ? v.rate : 0, driving = isNum(v.speed) && v.speed > 5;
         const rows = [0, 10, 20, 30].map((m) => {
             const Ta = isNum(Tm) ? Math.min(Math.max(Tm, 35), Tm + rate * m) : null;
@@ -238,14 +241,14 @@ function startUi(ctx, eng) {
             const kw = isNum(Ta) && isNum(soc) ? M.expectKw(soc, Ta, o) : null, mm = isNum(Ta) && isNum(soc) ? M.chargeMinutes(soc, target, Ta, o) : null;
             return [m ? m + ' min' : 'jetzt', fmtT(Ta), isNum(soc) ? F(soc, 0) + ' %' : '--', isNum(kw) ? F(kw, 0) + ' kW' : '--', mm ? C.dur(mm.min * 60000) : '--'];
         });
-        G.table(cv, t, rr.x + 24, rr.y + 70, rr.w - 48, [{ label: 'Ankunft', w: 110 }, { label: 'Zellen', w: 110, align: 'right' }, { label: 'Ladest.', w: 100, align: 'right' },
-            { label: 'Leistung', w: 120, align: 'right' }, { label: 'Bis ' + target + ' %', w: 140, align: 'right' }], rows, { rowH: 52, size: 26 });
+        G.table(cv, t, rr.x + 24, rr.y + 70, rr.w - 48, U.fit([{ label: 'Ankunft', w: 110 }, { label: 'Zellen', w: 110, align: 'right' }, { label: 'Ladest.', w: 100, align: 'right' },
+            { label: 'Leistung', w: 120, align: 'right' }, { label: 'Bis ' + target + ' %', w: 140, align: 'right' }], 580, rr.w - 48), rows, { rowH: 52, size: 26 });
         cv.text(rate > 0.05 ? 'bei ' + rateT(rate) + ', wie sich die Zellen jetzt erwärmen' : 'die Zellen erwärmen sich gerade nicht', rr.x + 24, rr.y + 360, 20, t.dim);
         cv.text('Das Laden wärmt sie zusätzlich (eingerechnet).', rr.x + 24, rr.y + 392, 20, t.dim);
     }
 
     function drawHist(cv, t, v) {
-        const r = G.panel(cv, t, 24, 44, 1552, 468, 'Zellen und außen, letzte ' + KEEP_H + ' Stunden');
+        const r = U.wide(cv, t, 44, 468, 'Zellen und außen, letzte ' + KEEP_H + ' Stunden');
         const h = v.hist || [], t1 = Date.now(), t0 = t1 - KEEP_H * 3600000;
         const X = (tt) => (tt - t1) / 3600000;
         const minS = h.filter((p) => isNum(p[1])).map((p) => [X(p[0]), T(p[1])]), maxS = h.filter((p) => isNum(p[2])).map((p) => [X(p[0]), T(p[2])]);

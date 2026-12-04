@@ -206,7 +206,8 @@ function startUi(ctx, eng) {
         const r = v.r, o = r.trips.open, win = settings.get('window') || 5;
         const w = lastKm(r.slices, win), cons = w.km >= Math.min(1, win) ? w.kwh / w.km * 100 : null;
         const cmp = r.coach.compare(w.slices), exp = cmp ? cmp.exp : null, vs = cmp && cmp.exp > 0 && isNum(cons) ? cmp.own / cmp.exp - 1 : null;
-        const p = G.panel(cv, t, 24, 44, 760, 468, 'Jetzt: die letzten ' + F(D(win), 0) + ' ' + dU());
+        const pc = U.cols(cv, [[760, 1], [768, 1]]);
+        const p = G.panel(cv, t, pc[0].x, 44, pc[0].w, 468, 'Jetzt: die letzten ' + F(D(win), 0) + ' ' + dU());
         U.tag(cv, t, p.x + 24, p.y + 92, !o ? 'KEINE FAHRT' : isNum(vs) ? vsText(vs).toUpperCase() : 'LERNT DEIN AUTO', vsColor(t, vs), 24);
         U.big(cv, t, p.x + 24, p.y + 226, fmtC(cons), cU(), 120, isNum(vs) ? vsColor(t, vs) : t.text);
         const usualNow = isNum(exp) && w.km > 0 ? exp / w.km * 100 : null;
@@ -218,7 +219,7 @@ function startUi(ctx, eng) {
             ['Außen   Modus', fmtT(v.amb) + '   ' + (v.mode ? MODE_LABEL[v.mode] || v.mode : '--')],
         ];
         rows.forEach((x, i) => U.row(cv, t, p.x + 24, p.w - 48, p.y + 300 + i * 42, x[0], x[1]));
-        const rr = G.panel(cv, t, 808, 44, 768, 468, o ? 'Diese Fahrt, je ' + dU() : 'Fahrt');
+        const rr = G.panel(cv, t, pc[1].x, 44, pc[1].w, 468, o ? 'Diese Fahrt, je ' + dU() : 'Fahrt');
         const al = along(r.slices, r.coach), pts = al.own.map((q) => [D(q[0]), CO(q[1])]), usual = al.usual.map((q) => [D(q[0]), CO(q[1])]);
         const ys = pts.concat(usual).map((q) => q[1]).filter(isNum);
         U.chart(cv, t, rr.x + 16, rr.y + 60, rr.w - 32, rr.h - 76, {
@@ -226,23 +227,26 @@ function startUi(ctx, eng) {
             xUnit: dU(), yUnit: cU(), series: [{ pts: usual, color: t.dim, width: 2, dash: true }, { pts, color: U.GO, width: 3, fill: 0.12 }],
             empty: o ? 'Der erste km' : 'Losfahren: wird von selbst aufgezeichnet',
         });
-        cv.fillRect(rr.x + 440, rr.y + 32, 26, 4, U.GO); cv.text('diese Fahrt', rr.x + 474, rr.y + 40, 18, t.dim);
-        cv.fillRect(rr.x + 600, rr.y + 33, 26, 2, t.dim); cv.text('üblich', rr.x + 634, rr.y + 40, 18, t.dim);
+        // the legend at the panel's right
+        const lx = rr.x + rr.w - 328;
+        cv.fillRect(lx, rr.y + 32, 26, 4, U.GO); cv.text('diese Fahrt', lx + 34, rr.y + 40, 18, t.dim);
+        cv.fillRect(lx + 160, rr.y + 33, 26, 2, t.dim); cv.text('üblich', lx + 194, rr.y + 40, 18, t.dim);
     }
 
     function drawSpeed(cv, t, v) {
         const b = v.st.bins, c = v.r.coach;
-        const p = G.panel(cv, t, 24, 44, 1552, 468, 'Verbrauch nach Tempo (km/h)');
+        const p = U.wide(cv, t, 44, 468, 'Verbrauch nach Tempo (km/h)');
         const vals = b.speed.map((x) => c.cons(x));
         const tot = b.speed.reduce((a, x) => ({ km: a.km + x.km, kwh: a.kwh + x.kwh }), { km: 0, kwh: 0 });
         const avg = tot.km > 2 ? tot.kwh / tot.km * 100 : null;
-        U.bars(cv, t, p.x + 24, p.y + 50, 1100, p.h - 70, b.speed.map((x, i) => ({ label: SPEED_LABELS[i], value: CO(vals[i]), text: fmtC(vals[i]),
+        // the bars, and right of them a column of text as wide as on iDrive 7's page
+        U.bars(cv, t, p.x + 24, p.y + 50, p.w - 452, p.h - 70, b.speed.map((x, i) => ({ label: SPEED_LABELS[i], value: CO(vals[i]), text: fmtC(vals[i]),
             sub: x.km >= 1 ? F(D(x.km), 0) + ' ' + dU() : '', color: i >= 5 ? 'warn' : i <= 1 ? 'cold' : U.GO })), { mark: CO(avg) });
         // out of town (from 90 km/h up): the biggest step between two speed bands with enough driven, what going one
         // band slower saves (in town the speed is not the choice)
         let best = null;
         for (let i = vals.length - 1; i >= 4; i--) if (isNum(vals[i]) && isNum(vals[i - 1]) && vals[i] > vals[i - 1] && (!best || vals[i] - vals[i - 1] > best.d)) best = { i, d: vals[i] - vals[i - 1] };
-        const x = p.x + 1160;
+        const x = p.x + p.w - 392;
         cv.text(cU(), x, p.y + 92, 20, t.dim, { font: 'bold' });
         const lines = best ? ['Bei ' + SPEED_LABELS[best.i] + ' km/h braucht dein Auto', fmtC(vals[best.i]) + ', bei ' + SPEED_LABELS[best.i - 1] + ' km/h ' + fmtC(vals[best.i - 1]) + ':',
             F(best.d / vals[best.i] * 100, 0) + ' % weniger, etwa ' + F(best.d / vals[best.i] * 100, 0) + ' % mehr Reichweite.'] : ['Jeder Balken füllt sich, sobald', 'du ' + F(D(2), 0) + ' ' + dU() + ' in diesem Tempo gefahren bist.'];
@@ -254,11 +258,12 @@ function startUi(ctx, eng) {
 
     function drawCond(cv, t, v) {
         const b = v.st.bins, c = v.r.coach;
-        const p = G.panel(cv, t, 24, 44, 900, 468, 'Nach Außentemperatur (' + tU() + ')');
+        const pc = U.cols(cv, [[900, 1], [628, 1]]);
+        const p = G.panel(cv, t, pc[0].x, 44, pc[0].w, 468, 'Nach Außentemperatur (' + tU() + ')');
         const tl = settings.get('tempUnit') === 'f' ? ['< 32', '32-50', '50-68', '68-86', '86+'] : TEMP_LABELS;
         U.bars(cv, t, p.x + 24, p.y + 50, p.w - 48, p.h - 70, b.temp.map((x, i) => ({ label: tl[i], value: CO(c.cons(x)), text: fmtC(c.cons(x)),
             sub: x.km >= 1 ? F(D(x.km), 0) + ' ' + dU() : '', color: i <= 1 ? 'cold' : i >= 4 ? 'warn' : U.GO })));
-        const q = G.panel(cv, t, 948, 44, 628, 468, 'Nach Modus und Klima');
+        const q = G.panel(cv, t, pc[1].x, 44, pc[1].w, 468, 'Nach Modus und Klima');
         const modes = ['eco', 'comfort', 'sport'].map((m) => ({ label: MODE_LABEL[m], value: CO(c.cons(b.mode[m])), text: fmtC(c.cons(b.mode[m])),
             sub: b.mode[m] && b.mode[m].km >= 1 ? F(D(b.mode[m].km), 0) + ' ' + dU() : '', color: m === 'eco' ? U.GO : m === 'sport' ? 'warn' : 'cold' }));
         const clim = [{ label: 'Klima an', value: CO(c.cons(b.climate.on)), text: fmtC(c.cons(b.climate.on)), sub: b.climate.on.km >= 1 ? F(D(b.climate.on.km), 0) + ' ' + dU() : '', color: 'warn' },
@@ -269,11 +274,11 @@ function startUi(ctx, eng) {
     function drawTrips(cv, t, v) {
         const list = v.st.trips.slice().reverse();
         const tot = list.reduce((a, s) => ({ km: a.km + s.km, kwh: a.kwh + s.kwh }), { km: 0, kwh: 0 });
-        const p = G.panel(cv, t, 24, 44, 1552, 468, list.length ? list.length + ' Fahrten   ' + F(D(tot.km), 0) + ' ' + dU() + '   ' + F(tot.kwh, 0) + ' kWh   ' + fmtC(tot.km > 0 ? tot.kwh / tot.km * 100 : null) + ' ' + cU() : 'Fahrten');
+        const p = U.wide(cv, t, 44, 468, list.length ? list.length + ' Fahrten   ' + F(D(tot.km), 0) + ' ' + dU() + '   ' + F(tot.kwh, 0) + ' kWh   ' + fmtC(tot.km > 0 ? tot.kwh / tot.km * 100 : null) + ' ' + cU() : 'Fahrten');
         const rows = Math.floor((p.h - 100) / 40);
-        G.table(cv, t, p.x + 24, p.y + 64, p.w - 48, [{ label: 'Wann', w: 200 }, { label: 'Strecke', w: 170, align: 'right' }, { label: 'Energie', w: 170, align: 'right' },
+        G.table(cv, t, p.x + 24, p.y + 64, p.w - 48, U.fit([{ label: 'Wann', w: 200 }, { label: 'Strecke', w: 170, align: 'right' }, { label: 'Energie', w: 170, align: 'right' },
             { label: cU(), w: 200, align: 'right' }, { label: 'Schnitt', w: 180, align: 'right' }, { label: 'Außen', w: 150, align: 'right' },
-            { label: 'Modus', w: 170, align: 'right' }, { label: 'Gegen üblich', w: 260, align: 'right' }],
+            { label: 'Modus', w: 170, align: 'right' }, { label: 'Gegen üblich', w: 260, align: 'right' }], 1504, p.w - 48),
         list.slice(0, rows).map((s) => [C.when(s.t0), F(D(s.km), 1) + ' ' + dU(), F(s.kwh, 2) + ' kWh', fmtC(s.cons),
             isNum(s.v) ? F(D(s.v), 0) + ' ' + dU() + '/h' : '--', fmtT(s.amb), s.mode ? MODE_LABEL[s.mode] || s.mode : '--',
             { text: isNum(s.vs) ? (s.vs > 0 ? '+' : '') + F(s.vs * 100, 0) + ' %' : 'lernt noch', color: vsColor(t, s.vs) }]),

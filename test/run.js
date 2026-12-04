@@ -452,6 +452,50 @@ test('live: the QR code on the iPhone page holds the pairing link', () => {
     assert.ok(calls.length < code.size * code.size / 3, calls.length + ' rectangles');
 });
 
+/* ---------------- the screen: iDrive 8's room beside the page ---------------- */
+/** The kit's display on a renderer that tells this screen size (its stream to /dev/null): its placement and a canvas. */
+async function placed(size, buttons) {
+    process.env.MGU_RENDERD_FILE = '/dev/null';
+    process.env.MGU_RENDERD_SCREEN = size;
+    const { Display } = L('kit/display');
+    const ui = { onVisible() {}, isVisible: (nm) => nm === 'MAIN', visible() {}, rhmi: null };
+    const settings = { get: () => undefined, onChange() {} };
+    const spec = { id: 'test', title: 'Test', screens: [{ name: 'MAIN', kind: 'canvas', buttons }] };
+    const d = new Display(ui, { info() {}, warn() {}, error() {}, debug() {} }, spec, settings, () => L('kit/themes').theme());
+    await new Promise((r) => setTimeout(r, 20));          // the renderer's ready (setImmediate), then the placement
+    const cv = d.canvas(1600, 520);
+    d.gpu.close();
+    delete process.env.MGU_RENDERD_FILE; delete process.env.MGU_RENDERD_SCREEN;
+    return { pl: d.place, cv };
+}
+test('screen: iDrive 8 leaves room beside the page (cv.wide), iDrive 7 none', async () => {
+    const bar = [['BTN_ACT', 'Act'], ['BTN_PAGE', 'Next'], ['BTN_SETTINGS', 'Settings']], noBar = [['BTN_PAGE', 'Next'], ['BTN_SETTINGS', 'Settings']];
+    const a = await placed('2880x960', bar);
+    assert.ok(a.pl.full, 'full-screen layout');
+    assert.deepStrictEqual(a.pl.wide, { l: 303, r: 303 }, 'with the slim bar');
+    assert.deepStrictEqual(a.cv.wide, a.pl.wide, 'the canvas has it');
+    // the room ends where the screen does: x = -l - 12 and 1600 + r + 12 (the page's 12 px trim) at its edges
+    near(a.pl.ox + (-a.pl.wide.l + 12) * a.pl.scale, 0, a.pl.scale, 'left edge');
+    near(a.pl.ox + (1600 + a.pl.wide.r - 12) * a.pl.scale, a.pl.w, a.pl.scale, 'right edge');
+    const b = await placed('2880x960', noBar);
+    assert.deepStrictEqual(b.pl.wide, { l: 226, r: 226 }, 'no bar: scaled up more, less room');
+    const c = await placed('1920x720', bar);
+    assert.ok(c.pl.full && !c.pl.wide && !c.cv.wide, 'iDrive 7: none');
+});
+test('screen: panels across the room - iDrive 7 as before, iDrive 8 to its edges', () => {
+    const U = L('ev_ui');
+    assert.deepStrictEqual(U.cols({ w: 1600, wide: null }, [[640, 1], [888, 3]]), [{ x: 24, w: 640 }, { x: 688, w: 888 }]);
+    const wide = { w: 1600, wide: { l: 303, r: 303 } }, p = U.cols(wide, [[640, 1], [888, 3]]);
+    assert.strictEqual(p[0].x, -279);
+    assert.strictEqual(p[1].x + p[1].w, 1879);
+    assert.strictEqual(p[1].x, p[0].x + p[0].w + 24, '24 px between');
+    near(p[1].w - 888, 3 * (p[0].w - 640), 2, 'shares');
+    assert.deepStrictEqual(U.span(wide), { x0: -303, x1: 1903, w: 2206, more: 606 });
+    const cols = U.fit([{ label: 'a', w: 100 }, { label: 'b', w: 300, align: 'right' }], 400, 600);
+    assert.deepStrictEqual(cols.map((c) => c.w), [150, 450]);
+    assert.deepStrictEqual(U.fit(cols, 600, 500).map((c) => c.w), [150, 450], 'never narrower');
+});
+
 /* ---------------- run ---------------- */
 (async () => {
     for (const [name, fn] of tests) {

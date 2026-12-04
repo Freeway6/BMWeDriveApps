@@ -18,9 +18,9 @@ andere BMW mit eDrive der 5. Generation (iX3, iX). Installiert werden sie über 
 ## Stand: noch nicht im Auto getestet
 
 - **Getestet:**
-  - 22 Logiktests in `node test/run.js`, darunter der ganze UDS-Weg gegen ein simuliertes Batteriesteuergerät für die DIDs der 5. und der 4. Generation und der Live-Weg zum iPhone (Verschlüsselung, Namensauflösung über das Uplink, TLS, Relay);
+  - 24 Logiktests in `node test/run.js`, darunter der ganze UDS-Weg gegen ein simuliertes Batteriesteuergerät für die DIDs der 5. und der 4. Generation, der Live-Weg zum iPhone (Verschlüsselung, Namensauflösung über das Uplink, TLS, Relay) und die Breite der Seiten auf iDrive 8;
   - 6 Tests des Relays in `node relay/test/run.mjs`;
-  - die Vorschau aller Seiten mit Demo-Daten und ohne Daten (`tools/preview.sh`);
+  - die Vorschau aller Seiten mit Demo-Daten und ohne Daten (`tools/preview.sh`), auch auf dem ganzen Bildschirm von iDrive 8 und iDrive 7 (`tools/screens.sh`);
   - eine Prüfung auf Syntax, die die Headunit (Node 8.16) nicht kennt (`tools/check_node8.sh`).
 - **Nicht getestet:** auf einer echten Headunit oder in einem i4.
   - Die DIDs des Batteriesteuergeräts (SME, `0x07`) stammen aus Mitschnitten von iX3 und iX ([OBDb](https://github.com/OBDb)), also derselben eDrive-Generation.
@@ -113,11 +113,21 @@ demselben Code wie die Headunit und zeigt den QR-Code im Terminal.
 
 ## Bildschirme (Vorschau mit Demo-Daten)
 
+Die Bilder zeigen die Apps auf **iDrive 8**: die ganze Fläche unter der Statusleiste, 2880 × 764 Pixel (hier
+verkleinert). Dort nutzen die Seiten die volle Breite, und die Liste der Ladungen bekommt zusätzlich die Spalte
+*Dauer*.
+
+- **iDrive 7** (1920 × 720): Die Seiten bleiben, wie sie waren.
+- **Ohne den Renderer des Stores** (PNG-Weg): Die Seite bleibt 1600 Pixel breit.
+- **Wie breit die Seiten werden,** rechnet das Kit aus der Fläche, die der Renderer im Auto meldet. Die Vorschau
+  nimmt dafür 2880 × 764 an.
+- **Die Einstellungen** (die Liste des Kits) stehen auf iDrive 8 weiter in der Mitte, so breit wie die Seite.
+
 **Ladekurve**
 
 ![Ladekurve: laufende Ladung mit Kurve, Referenz und erwarteter Kurve](docs/screenshots/charge-now.png)
 ![Ladekurve: eine Ladung im Detail, Leistung und Zelltemperatur über Ladestand](docs/screenshots/charge-curve.png)
-![Ladekurve: Liste der Ladungen mit Energie, Leistung, Zeit und Kosten](docs/screenshots/charge-log.png)
+![Ladekurve: Liste der Ladungen mit Dauer, Energie, Leistung, Zeit und Kosten](docs/screenshots/charge-log.png)
 
 **Vorkonditionierung**
 
@@ -152,6 +162,7 @@ Voraussetzungen: Python 3, Node.js. Ein Auto ist dafür nicht nötig.
 node test/run.js            # Logiktests (lib/), inkl. UDS-Weg gegen ein simuliertes Steuergerät und Live-Weg
 node relay/test/run.mjs     # Tests des Relays
 tools/preview.sh            # baut alle Apps ohne SDK und speichert jede Seite als PNG in preview/<id>/
+tools/screens.sh            # dasselbe auf dem ganzen Bildschirm: preview/id8/<id>/ (2880 × 960) und preview/id7/<id>/
 node tools/live_demo.js <relay> --fast 10   # eine simulierte Ladung ans Relay, für iPhone und Watch
 tools/check_node8.sh        # Syntax, die Node 8.16 auf der Headunit nicht kennt
 node tools/make_icons.js    # die vier Kachel-Icons
@@ -163,9 +174,10 @@ node tools/make_icons.js    # die vier Kachel-Icons
 | `lib/` | gemeinsamer Code, beim Bau flach in jede App kopiert: Batterie lesen (`ev_hv`), Signale, Ladesitzungen, Fahrten, Bremsungen, Verbrauch, Lademodell, Demo; Live zum iPhone (`ev_live`: Uplink, DNS, HTTPS, Verschlüsselung; `ev_livedoc`: was gesendet wird; `ev_roots`: Stammzertifikate) |
 | `relay/` | das Relay für Live (Cloudflare Worker), Tests und ein lokaler Testserver; siehe `relay/README.md` |
 | `ios/` | die iPhone- und Watch-App „i4 Laden“ (SwiftUI, XcodeGen); siehe `ios/README.md` |
-| `kit/` | MGU App Kit aus [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT), unverändert übernommen; siehe `kit/README.md` |
+| `kit/` | MGU App Kit aus [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT), übernommen mit einer Änderung für iDrive 8: `runtime/display.js` sagt den Apps, wie viel Platz neben der Seite ist (`cv.wide`); siehe `kit/README.md` |
 | `i18n/` | Deutsch: Katalog für die Texte des Kits (`de.json`) und die Schriftatlanten mit Umlauten (`fonts/de/`) |
 | `tools/build.py` | baut eine App als deutsches Paket: `lib/` hinein kopieren, dann der Bau des Kits mit den deutschen Atlanten und dem Katalog; `"internet": true` in `app.json` wird `mguInternet` im Paket. Der Store ruft das auf der Headunit auf (`mgu-repo.json`) |
+| `tools/screen.js` | zeigt eine gebaute App auf dem ganzen Bildschirm des Autos wie der Renderer: Kopfzeile, Leiste, Seite; `--screen 2880x960` für iDrive 8 (`tools/screens.sh` ruft es für jede App auf) |
 | `tools/bake_german.py` | erzeugt `i18n/fonts/de` neu (Pillow mit raqm, Ubuntu-Schrift: `apt-get install fonts-ubuntu`) |
 | `mgu-repo.json` | Beschreibung für den Store: Apps in `apps/*`, Bau auf der Headunit |
 

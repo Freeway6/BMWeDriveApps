@@ -186,38 +186,42 @@ function startUi(ctx, eng) {
 
     function drawLive(cv, t, v) {
         const o = v.st.open, s = o ? tripSummary(o) : v.st.trips[v.st.trips.length - 1];
-        const r = G.panel(cv, t, 24, 44, 820, 468, o ? 'Diese Fahrt' : s ? 'Letzte Fahrt  ' + C.when(s.t0) : 'Diese Fahrt');
+        const pc = U.cols(cv, [[820, 1], [708, 1]]);
+        const r = G.panel(cv, t, pc[0].x, 44, pc[0].w, 468, o ? 'Diese Fahrt' : s ? 'Letzte Fahrt  ' + C.when(s.t0) : 'Diese Fahrt');
         const kw = v.kw;
         G.bar(cv, t, r.x + 24, r.y + 64, r.w - 48, 70, { min: -150, max: 250, origin: 0, value: isNum(kw) ? kw : null, label: isNum(kw) && kw < 0 ? 'Rekuperation' : 'Akkuleistung',
             unit: 'kW', decimals: 0, color: isNum(kw) && kw < 0 ? U.GO : null, step: 50 });
         if (!s) { U.note(cv, t, r.x, r.y + 140, r.w, r.h - 140, v.link ? 'Losfahren: Die Fahrt wird von selbst aufgezeichnet' : 'Warte auf das Batteriesteuergerät'); }
         else {
             const g = gained(s);
-            stat(cv, t, r.x + 24, r.y + 200, 'Gefahren', F(D(s.km), 1), dU());
-            stat(cv, t, r.x + 290, r.y + 200, 'Verbraucht', F(s.out, 2), 'kWh');
-            stat(cv, t, r.x + 560, r.y + 200, 'Zurück', F(s.in, 2), 'kWh', U.GO);
-            stat(cv, t, r.x + 24, r.y + 330, 'Anteil', isNum(s.in) && s.out > 0 ? F(s.in / s.out * 100, 0) : '--', '%', U.GO);
-            stat(cv, t, r.x + 290, r.y + 330, 'Reichweite +', isNum(g) ? F(D(g), 1) : '--', dU());
-            stat(cv, t, r.x + 560, r.y + 330, 'Bremsungen zurück', isNum(s.eff) ? F(s.eff * 100, 0) : '--', '%', effColor(t, s.eff));
+            // three columns, spread over the panel's width
+            const sx = [0, 266, 536].map((d) => r.x + 24 + Math.round(d * (r.w - 48) / 772));
+            stat(cv, t, sx[0], r.y + 200, 'Gefahren', F(D(s.km), 1), dU());
+            stat(cv, t, sx[1], r.y + 200, 'Verbraucht', F(s.out, 2), 'kWh');
+            stat(cv, t, sx[2], r.y + 200, 'Zurück', F(s.in, 2), 'kWh', U.GO);
+            stat(cv, t, sx[0], r.y + 330, 'Anteil', isNum(s.in) && s.out > 0 ? F(s.in / s.out * 100, 0) : '--', '%', U.GO);
+            stat(cv, t, sx[1], r.y + 330, 'Reichweite +', isNum(g) ? F(D(g), 1) : '--', dU());
+            stat(cv, t, sx[2], r.y + 330, 'Bremsungen zurück', isNum(s.eff) ? F(s.eff * 100, 0) : '--', '%', effColor(t, s.eff));
             cv.text('höchstens ' + F(s.peak, 0) + ' kW auf einmal' + (s.mode ? '   meist ' + (MODE_LABEL[s.mode] || s.mode) : '') + '   ' + s.stops + (s.stops === 1 ? ' Bremsung' : ' Bremsungen'), r.x + 24, r.y + r.h - 18, 18, t.dim);
         }
-        const rr = G.panel(cv, t, 868, 44, 708, 468, 'Letzte Bremsungen');
+        const rr = G.panel(cv, t, pc[1].x, 44, pc[1].w, 468, 'Letzte Bremsungen');
         const ev = v.st.events.slice(-8).reverse();
-        G.table(cv, t, rr.x + 24, rr.y + 64, rr.w - 48, [{ label: 'Wann', w: 110 }, { label: 'km/h', w: 140 }, { label: 'm/s²', w: 90, align: 'right' },
-            { label: 'Zurück', w: 120, align: 'right' }, { label: 'Anteil', w: 200, align: 'right' }],
+        G.table(cv, t, rr.x + 24, rr.y + 64, rr.w - 48, U.fit([{ label: 'Wann', w: 110 }, { label: 'km/h', w: 140 }, { label: 'm/s²', w: 90, align: 'right' },
+            { label: 'Zurück', w: 120, align: 'right' }, { label: 'Anteil', w: 200, align: 'right' }], 660, rr.w - 48),
         ev.map((e) => [C.when(e.t), e.v0 + ' -> ' + e.v1, F(e.decel, 1), F(e.kwh * 1000, 0) + ' Wh', { text: isNum(e.eff) ? pct(e.eff) : 'bergab', color: effColor(t, e.eff) }]),
         { rowH: 44, size: 22, empty: 'Noch keine Bremsung' });
     }
 
     function drawStops(cv, t, v) {
         const ev = v.st.events, bands = byStrength(ev);
-        const r = G.panel(cv, t, 24, 44, 640, 468, 'Zurück nach Bremsstärke');
+        const pc = U.cols(cv, [[640, 1], [888, 2]]);
+        const r = G.panel(cv, t, pc[0].x, 44, pc[0].w, 468, 'Zurück nach Bremsstärke');
         bands.forEach((b, i) => {
             const y = r.y + 76 + i * 92;
             G.bar(cv, t, r.x + 24, y, r.w - 48, 70, { min: 0, max: 100, value: isNum(b.eff) ? b.eff * 100 : null, unit: '%', decimals: 0, step: 25,
                 label: b.label + '  ' + (b.hi < 99 ? b.lo + '-' + b.hi : 'über ' + b.lo) + ' m/s²  (' + b.n + ')', color: effColor(t, b.eff) });
         });
-        const rr = G.panel(cv, t, 688, 44, 888, 468, 'Jede Bremsung: Anteil zurück über der Bremsstärke');
+        const rr = G.panel(cv, t, pc[1].x, 44, pc[1].w, 468, 'Jede Bremsung: Anteil zurück über der Bremsstärke');
         const pts = ev.filter((e) => isNum(e.eff) && isNum(e.decel));
         const ch = U.chart(cv, t, rr.x + 16, rr.y + 56, rr.w - 32, rr.h - 140, { xMin: 0, xMax: 4, xStep: 1, yMin: 0, yMax: 100, yStep: 25, xUnit: 'm/s²', yUnit: '%', series: [] });
         pts.forEach((e) => cv.circle(ch.X(Math.min(4, e.decel)), ch.Y(Math.min(100, e.eff * 100)), 5, U.withAlpha(effColor(t, e.eff), 0.8)));
@@ -232,11 +236,11 @@ function startUi(ctx, eng) {
     function drawTrips(cv, t, v) {
         const list = v.st.trips.slice().reverse(), T = v.st.total;
         const share = T.out > 0 ? T.in / T.out : null, g = T.km > 1 && T.out > T.in ? T.in / ((T.out - T.in) / T.km) : null;
-        const r = G.panel(cv, t, 24, 44, 1552, 468, list.length ? 'Alle Fahrten: ' + F(D(T.km), 0) + ' ' + dU() + '   zurück ' + F(T.in, 1) + ' kWh (' + pct(share) + ')   etwa ' + F(D(g), 0) + ' ' + dU() + ' Reichweite' : 'Fahrten');
+        const r = U.wide(cv, t, 44, 468, list.length ? 'Alle Fahrten: ' + F(D(T.km), 0) + ' ' + dU() + '   zurück ' + F(T.in, 1) + ' kWh (' + pct(share) + ')   etwa ' + F(D(g), 0) + ' ' + dU() + ' Reichweite' : 'Fahrten');
         const rows = Math.floor((r.h - 100) / 40);
-        G.table(cv, t, r.x + 24, r.y + 64, r.w - 48, [{ label: 'Wann', w: 200 }, { label: 'Strecke', w: 160, align: 'right' }, { label: 'Verbraucht', w: 170, align: 'right' },
+        G.table(cv, t, r.x + 24, r.y + 64, r.w - 48, U.fit([{ label: 'Wann', w: 200 }, { label: 'Strecke', w: 160, align: 'right' }, { label: 'Verbraucht', w: 170, align: 'right' },
             { label: 'Zurück', w: 190, align: 'right' }, { label: 'Anteil', w: 130, align: 'right' }, { label: 'Reichweite +', w: 190, align: 'right' },
-            { label: 'Höchstens', w: 180, align: 'right' }, { label: 'Bremsungen zurück', w: 240, align: 'right' }],
+            { label: 'Höchstens', w: 180, align: 'right' }, { label: 'Bremsungen zurück', w: 240, align: 'right' }], 1504, r.w - 48),
         list.slice(0, rows).map((s) => [C.when(s.t0), F(D(s.km), 1) + ' ' + dU(), F(s.out, 2) + ' kWh', { text: F(s.in, 2) + ' kWh', color: U.GO },
             pct(s.out > 0 ? s.in / s.out : null), isNum(gained(s)) ? F(D(gained(s)), 1) + ' ' + dU() : '--', F(s.peak, 0) + ' kW',
             { text: pct(s.eff) + '  (' + s.stops + ')', color: effColor(t, s.eff) }]),

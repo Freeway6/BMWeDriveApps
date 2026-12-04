@@ -2,7 +2,7 @@
   "id": "i4ev_precond",
   "title": "Vorkonditionierung",
   "description": "Ist der Akku warm genug zum Schnellladen? Zelltemperatur, wie schnell sie steigt, die zu erwartende DC-Leistung und Zeit bis 80 % jetzt und bei warmem Akku, und was eine Ankunft in 10, 20 oder 30 Minuten bringt (gelernt aus den Ladungen der Ladekurve, wenn sie installiert ist)",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "autostart": true,
   "vendor": "custom",
   "loggingId": "I4PC",

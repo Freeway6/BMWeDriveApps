@@ -598,6 +598,13 @@ class Display {
                 ox: HMI.left + Math.round((w - src.w * s) / 2 - src.x * s),
                 oy: Math.round(this.headH() + (ah - src.h * s) / 2 - src.y * s),
             };
+            // [BMWeDriveApps] the screen's room beside the page, in the page's px: iDrive 8's screen is wider than the
+            // page scaled to its height (iDrive 7's is not). An app that lays out wider draws there too: its page then
+            // goes from -wide.l to PAGE.w + wide.r, trimmed at the screen's edges as the page's 0..PAGE.w is by src.x
+            // (cv.wide, canvas()). The page stays centred, so an app that does not read it looks as before.
+            const roomL = Math.floor((pl.ox - HMI.left) / s + src.x), roomR = Math.floor((w + HMI.left - pl.ox) / s - (src.x + src.w));
+            const room = Math.min(roomL, roomR);
+            if (room >= 8) pl.wide = { l: room, r: room };
             // no bar under the page (the kit's, emptied): a page that reaches down (its panels, a sheet: it reads
             // extra, logical px below the app's 520, G.panel) starts where it does over the slim bar, and its
             // panels go on down to the screen's bottom; any other stays centred (_reach picks one for each frame)
@@ -685,6 +692,8 @@ class Display {
         r.tabRects = null;
         // full-screen layout: G.frame hands its tabs to the header instead of drawing them
         r.chrome = this.active() && this.place.full && this.screen.chrome !== false ? { tabs: null } : null;
+        // [BMWeDriveApps] room beside the page on a wider screen (iDrive 8): { l, r } in the page's px, else null (_place)
+        r.wide = r.chrome && this.place.wide ? this.place.wide : null;
         // where the frame lands on screen (apps that draw some parts in screen pixels, r.xf)
         r.place = this.active() ? this.place : null;
         // the kit runs the screen: buttons drawn on the page (G.button) take the place of the bar's

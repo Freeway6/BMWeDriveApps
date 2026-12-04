@@ -2,7 +2,8 @@
 
 - **`kit/`** – the MGU App Kit from [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)
   (runtime, build and preview tools), MIT licence, Copyright (c) 2026 cauliflowermossgrape and contributors:
-  `kit/LICENSE`. Taken unchanged at the commit in `kit/UPSTREAM_COMMIT`; see `kit/README.md`.
+  `kit/LICENSE`. Taken at the commit in `kit/UPSTREAM_COMMIT`, with one local change for iDrive 8's wider screen
+  (`kit/runtime/display.js`, marked `[BMWeDriveApps]`); see `kit/README.md`.
 - **`lib/ev_link.js`** follows the link queue of idrive7-apps' eDrive app (`apps/edrive/linkqueue.js`, MIT).
 - **Font atlases** in `kit/runtime/fonts/`: baked from the Ubuntu font family (Ubuntu Font Licence 1.0),
   Barlow and Noto Sans SC (SIL Open Font License 1.1, `OFL-*.txt` beside them). The German atlases in
