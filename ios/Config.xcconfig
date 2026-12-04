@@ -7,4 +7,13 @@ I4_TEAM =
 // I4_BUNDLE_PREFIX: a prefix nobody else uses, e.g. de.vorname.nachname (letters, digits, dots, hyphens).
 I4_BUNDLE_PREFIX = de.example.bmw
 
+// The bundle ids, all from the iPhone app's: an extension's must start with the id of the app it is in and a dot.
+// I4_APP_ID can be set on its own, e.g. to an id Xcode registered before, exactly as it was (upper and lower case
+// too): a free Apple account may register only 10 new ids in 7 days. Don't change the ids in Xcode itself.
+I4_APP_ID = $(I4_BUNDLE_PREFIX).i4laden
+I4_WIDGETS_ID = $(I4_APP_ID).widgets
+I4_WATCH_ID = $(I4_APP_ID).watchkitapp
+I4_WATCH_WIDGETS_ID = $(I4_WATCH_ID).widgets
+I4_APP_GROUP = group.$(I4_APP_ID)
+
 #include? "Config.local.xcconfig"

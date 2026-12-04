@@ -9,9 +9,9 @@ Die App zeigt die Ladung, die die Ladekurve auf der Headunit gerade aufzeichnet:
 Dazu gibt es eine **Live-Aktivität** auf dem Sperrbildschirm und in der Dynamic Island. Ab iOS 18 und watchOS 11
 erscheint sie auch im Smart Stack der Apple Watch. Die **Watch-App** hat eigene Komplikationen für das Zifferblatt.
 
-> **Stand: nicht kompiliert.** Der Code ist ohne Mac entstanden. Geprüft ist das Format der Daten: die
-> Entschlüsselung mit denselben Schritten wie CryptoKit, gegen die echte Ausgabe des Headunit-Codes. Beim ersten
-> Bauen kann Xcode noch Fehler melden; dann die Meldung schicken.
+> **Stand: baut in Xcode** (alle vier Targets), auf iPhone und Uhr ist die App aber noch nicht gelaufen. Der Code
+> ist ohne Mac entstanden. Geprüft ist das Format der Daten: die Entschlüsselung mit denselben Schritten wie
+> CryptoKit, gegen die echte Ausgabe des Headunit-Codes. Wenn Xcode oder die App Fehler melden, die Meldung schicken.
 
 ## Was du brauchst
 
@@ -23,10 +23,13 @@ erscheint sie auch im Smart Stack der Apple Watch. Die **Watch-App** hat eigene 
 ## Bauen und installieren
 
 1. Signatur eintragen: `ios/Config.local.xcconfig.example` nach `ios/Config.local.xcconfig` kopieren.
-   - `I4_TEAM`: deine Team-ID (Xcode → Settings → Accounts → dein Account → Team).
-   - `I4_BUNDLE_PREFIX`: ein eigener Präfix wie `de.vorname.nachname`.
+   - `I4_TEAM`: deine Team-ID. Sie steht hinter `OU=` in der Ausgabe von
+     `security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject`.
+   - `I4_BUNDLE_PREFIX`: ein eigener Präfix wie `de.vorname.nachname`. Daraus entstehen alle Bundle-IDs:
+     `….i4laden` (iPhone), `….i4laden.widgets`, `….i4laden.watchkitapp` und `….i4laden.watchkitapp.widgets`.
 
-   Die Datei bleibt lokal (`.gitignore`). Ohne sie wählt man das Team in Xcode unter „Signing & Capabilities“.
+   Die Datei bleibt lokal (`.gitignore`). Die IDs **nicht in Xcode ändern**: Jede Erweiterung muss mit der ID ihrer
+   App und einem Punkt beginnen, sonst lässt sich die App nicht installieren. `xcodegen` setzt sie ohnehin zurück.
 2. Projekt erzeugen und öffnen:
    ```sh
    cd ios
@@ -40,6 +43,24 @@ erscheint sie auch im Smart Stack der Apple Watch. Die **Watch-App** hat eigene 
 5. Komplikation: das Zifferblatt lange drücken → Bearbeiten → „i4 Laden“ wählen.
 
 Nach Änderungen an `project.yml` oder neuen Dateien `xcodegen` erneut ausführen.
+
+### Kostenloser Account: höchstens 10 neue App IDs in 7 Tagen
+
+Jeder Versuch mit neuen IDs verbraucht bis zu vier davon. Meldet Xcode „Your maximum App ID limit has been
+reached“, nimmt Apple bis zu 7 Tage lang keine neue ID an. Bis dahin geht die iPhone-App allein:
+
+1. In `Config.local.xcconfig` die ID eintragen, die Xcode für die iPhone-App schon registriert hat, genau so
+   geschrieben (auch Groß- und Kleinschreibung): `I4_APP_ID = de.vorname.i4Laden`.
+2. Das Projekt nur mit der iPhone-App erzeugen; sie braucht keine weitere ID:
+   ```sh
+   cd ios
+   xcodegen --spec project-phone.yml
+   open I4Laden.xcodeproj
+   ```
+   Schema **I4Laden**, **Run**. Live-Aktivität und Watch-App fehlen dann. Meldungen bei deren Targets betreffen
+   diesen Bau nicht.
+3. Sobald Apple wieder neue IDs annimmt: `xcodegen` ohne `--spec`, dann wieder **Run**. Die iPhone-App behält ihre
+   ID und damit ihre Kopplung; Live-Aktivität und Uhr bekommen `<I4_APP_ID>.widgets` usw.
 
 ## Koppeln
 
@@ -70,6 +91,7 @@ Der QR-Code enthält den Schlüssel. Wer ihn fotografiert, kann mitlesen. Auf de
 Mit dem **kostenlosen** Account läuft alles oben Beschriebene. Zwei Einschränkungen hat er:
 - Die Apps laufen **7 Tage**; danach einmal neu aus Xcode starten.
 - Es gibt **keine Push-Mitteilungen**.
+- Xcode darf höchstens **10 neue App IDs in 7 Tagen** anlegen (siehe oben).
 
 Mit dem **bezahlten** Developer Program (99 € im Jahr) wären Push-Updates für die Live-Aktivität möglich. Das
 Relay würde dann jeden neuen Stand an Apple schicken, und Sperrbildschirm und Uhr wären auch bei geschlossener App

@@ -1,3 +1,5 @@
 // Copy to Config.local.xcconfig and fill in (not committed).
 I4_TEAM = ABCDE12345
 I4_BUNDLE_PREFIX = de.vorname.nachname
+// Optional: the iPhone app's id exactly as Xcode registered it before; the others follow from it (Config.xcconfig)
+// I4_APP_ID = de.vorname.i4Laden

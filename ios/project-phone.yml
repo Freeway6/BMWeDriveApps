@@ -1,0 +1,11 @@
+# i4 Laden as the iPhone app alone, without the Live Activity and the Apple Watch app (ios/README.md). It needs one
+# bundle id, the app's own (I4_APP_ID): for a free Apple account that may not register new ids at the moment
+# (10 in 7 days), with an id Xcode registered before.
+#   cd ios && xcodegen --spec project-phone.yml
+# Everything else as in project.yml; plain `xcodegen` makes the whole project again.
+include:
+  - project.yml
+targets:
+  I4Laden:
+    # nothing built or embedded with the app (merging would add to the list: replace it)
+    dependencies:REPLACE: []
