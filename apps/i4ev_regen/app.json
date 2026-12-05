@@ -2,7 +2,7 @@
   "id": "i4ev_regen",
   "title": "Rekuperation",
   "description": "Was Bremsen und Rollenlassen zurückbringen: zurückgewonnene Energie je Fahrt und insgesamt, ihr Anteil am Verbrauch und die gewonnene Reichweite, und für jede Bremsung, wie viel der Bewegungsenergie zurück in den Akku ging, nach Bremsstärke",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "autostart": true,
   "vendor": "custom",
   "loggingId": "I4RG",

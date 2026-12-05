@@ -2,7 +2,7 @@
   "id": "i4ev_charge",
   "title": "Ladekurve",
   "description": "Zeichnet jede Ladung auf, solange die Headunit an ist: Leistung über dem Ladestand, Zelltemperatur, Energie, Zeit je 10 % und Kosten, verglichen mit deiner besten Ladung; lernt, was dein Auto bei welchem Ladestand und welcher Temperatur wirklich lädt (die Vorkonditionierung nutzt das). Auf Wunsch live auf iPhone und Apple Watch (Ende-zu-Ende verschlüsselt, über das Internet-Uplink des Stores)",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "autostart": true,
   "internet": true,
   "vendor": "custom",

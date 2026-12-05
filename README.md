@@ -15,22 +15,31 @@ andere BMW mit eDrive der 5. Generation (iX3, iX). Installiert werden sie über 
 > Blick im Stand oder vom Beifahrer gedacht. Sie **lesen nur** (UDS `0x22 ReadDataByIdentifier`) und schreiben
 > nichts ins Auto.
 
-## Stand: noch nicht im Auto getestet
+## Stand
 
+- **Im Auto:** Die Apps laufen auf einem i4 mit iDrive 8 (über den Store gebaut und installiert). Ob jeder Wert
+  stimmt, ist noch offen.
+- **Die DIDs** des Batteriesteuergeräts (SME, `0x07`) stammen aus Mitschnitten bei [OBDb](https://github.com/OBDb),
+  inzwischen auch vom i4 ([BMW-i4](https://github.com/OBDb/BMW-i4)):
+  - Ladestand `E5CE`, Spannung `E54D`, Strom `E561`, Energie `E5C7`, Zelltemperaturen `DDC0`, Zellspannungen
+    `DDBF`, DC-Stecker `DEF7` – genau die, die die Apps fragen.
+  - Den Strom `E561` liest OBDb beim i4 und iX nur aus seinen letzten zwei Bytes (16 Bit, höchstens 327 A), beim
+    iX3 als einen 32-Bit-Wert. Die Apps kommen mit beidem zurecht.
+  - Die Stromrichtung lernen die Apps selbst: daraus, ob der Ladestand steigt oder fällt.
 - **Getestet:**
-  - 24 Logiktests in `node test/run.js`, darunter der ganze UDS-Weg gegen ein simuliertes Batteriesteuergerät für die DIDs der 5. und der 4. Generation, der Live-Weg zum iPhone (Verschlüsselung, Namensauflösung über das Uplink, TLS, Relay) und die Breite der Seiten auf iDrive 8;
+  - 27 Logiktests in `node test/run.js`, darunter der ganze UDS-Weg gegen ein simuliertes Batteriesteuergerät für die DIDs der 5. und der 4. Generation, der Live-Weg zum iPhone (Verschlüsselung, Namensauflösung über das Uplink, TLS, Relay) und die Breite der Seiten auf iDrive 8;
+  - die Ladekurve gegen ein simuliertes i4 (`node tools/sim_charge.js`): das Auto meldet „abgestellt“, obwohl jemand
+    drin sitzt; AC-Laden mit andersherum gezähltem Strom; DC mit über 327 A;
   - 6 Tests des Relays in `node relay/test/run.mjs`;
   - die Vorschau aller Seiten mit Demo-Daten und ohne Daten (`tools/preview.sh`), auch auf dem ganzen Bildschirm von iDrive 8 und iDrive 7 (`tools/screens.sh`);
   - eine Prüfung auf Syntax, die die Headunit (Node 8.16) nicht kennt (`tools/check_node8.sh`).
-- **Nicht getestet:** auf einer echten Headunit oder in einem i4.
-  - Die DIDs des Batteriesteuergeräts (SME, `0x07`) stammen aus Mitschnitten von iX3 und iX ([OBDb](https://github.com/OBDb)), also derselben eDrive-Generation.
-  - Für den G26 bestätigt sind dort nur Tempo (`D107`) und Kilometerstand (`D10D`) am Kombi.
-  - Der Bau mit dem echten BMW-SDK auf der Headunit lief noch nie.
 
-**Darum beim ersten Start im Auto:** In jeder App unter Einstellungen die **Diagnoseseite** einschalten. Sie
-zeigt jede UDS-Antwort mit Rohbytes, Wert oder Fehler. Wenn ein Wert fehlt oder unplausibel ist, lassen sich DIDs
-und Skalierung pro App in `apps/<id>/app.json` unter `config.hv` anpassen (Vorlage und alle Kandidaten:
-`lib/ev_hv.js`, `DEFAULTS`).
+**Sind die Werte live?** Auf der Seite **Jetzt** der Ladekurve steht oben rechts, wann die App zuletzt gelesen hat
+(„gelesen vor 2 s“); bei offener Seite liest sie alle paar Sekunden. Steht dort gelb „seit … keine Werte“, antwortet
+das Batteriesteuergerät nicht. Dann in den Einstellungen die **Diagnoseseite** einschalten. Sie zeigt jede
+UDS-Antwort mit Rohbytes, Wert oder Fehler, dazu den Fahrzeugzustand und wann zuletzt gelesen wurde. Wenn ein Wert
+fehlt oder unplausibel ist, lassen sich DIDs und Skalierung pro App in `apps/<id>/app.json` unter `config.hv`
+anpassen (Vorlage und alle Kandidaten: `lib/ev_hv.js`, `DEFAULTS`).
 
 ## Installation über den MGU Store
 
@@ -160,6 +169,7 @@ Voraussetzungen: Python 3, Node.js. Ein Auto ist dafür nicht nötig.
 
 ```sh
 node test/run.js            # Logiktests (lib/), inkl. UDS-Weg gegen ein simuliertes Steuergerät und Live-Weg
+node tools/sim_charge.js    # die Ladekurve gegen ein simuliertes i4 (Zeit 20-fach): Auto "abgestellt", AC, DC
 node relay/test/run.mjs     # Tests des Relays
 tools/preview.sh            # baut alle Apps ohne SDK und speichert jede Seite als PNG in preview/<id>/
 tools/screens.sh            # dasselbe auf dem ganzen Bildschirm: preview/id8/<id>/ (2880 × 960) und preview/id7/<id>/

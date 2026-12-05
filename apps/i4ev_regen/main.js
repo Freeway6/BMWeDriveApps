@@ -99,7 +99,9 @@ function engine(env) {
         mass: () => settings.get('mass') || CAR.mass, ambient: () => live.ambient,
         onClose: (s) => { log.info('drive ' + G.fmt(s.km, 1) + ' km: out ' + G.fmt(s.out, 2) + ' kWh, back ' + G.fmt(s.in, 2) + ' kWh'); st.pick = hv.pick; store.save(true); },
     });
-    let visible = false, stopped = false, wake = null;
+    let visible = false, drawnT = 0, stopped = false, wake = null, soc = null, socT = 0;
+    // the screen is up: the kit says so, or it was drawn just now (whoever looks at it is in the car: read, left or not)
+    const shown = () => visible || Date.now() - drawnT < 5000;
 
     const sleep = (ms) => new Promise((res) => { const tm = setTimeout(() => { wake = null; res(); }, ms); wake = () => { clearTimeout(tm); wake = null; res(); }; });
     async function loop() {
@@ -110,10 +112,16 @@ function engine(env) {
             try {
                 rec.check(t0);
                 if (demoOn()) { demoTick(); wait = 250; }
-                else if (hv.available && !live.left() && (rec.trips.open || visible || live.driving())) {
+                else if (hv.available && (shown() || (!live.left() && (rec.trips.open || live.driving())))) {
                     const p = await hv.power(true, 3000);
                     if (p) {
-                        const s = hv.learnSign(p, live.speed);
+                        let s = hv.learnSign(p, live.speed);
+                        // until the current's direction is known: the charge level every 20 s, to learn it from that
+                        // in a few km (vote() needs half an hour of driving)
+                        if (!s && !hv.signFixed) {
+                            if (Date.now() - socT > 20000) { socT = Date.now(); const v = await hv.value('soc'); if (v !== null) soc = v; }
+                            s = hv.learnTrend(p, soc, null);
+                        }
                         if (s) { st.sign = s; store.save(true); }
                         now.kw = p.kw; now.t = Date.now();
                         rec.power(now.t, p.kw, live.speed, live.mode);
@@ -156,9 +164,11 @@ function engine(env) {
     return {
         ok: true, hv, live,
         setVisible(v) { visible = v; if (v && wake) wake(); },
+        /** A frame was drawn: the screen is up (also when the kit has not said so); after a pause, read now. */
+        drawn() { const was = shown(); drawnT = Date.now(); if (!was && wake) wake(); },
         view() {
             if (demoOn()) { if (!demo) demoTick(); return { demo: true, st: demo.st, kw: demo.now.kw, speed: demo.now.speed, mode: demo.now.mode, link: true }; }
-            return { demo: false, st, kw: Date.now() - now.t < 5000 ? now.kw : null, speed: live.speed, mode: live.mode, link: hv.available };
+            return { demo: false, st, kw: Date.now() - now.t < 5000 ? now.kw : null, speed: live.speed, mode: live.mode, link: hv.available, readT: hv.lastOk };
         },
         stop() { stopped = true; if (wake) wake(); },
     };
@@ -248,11 +258,13 @@ function startUi(ctx, eng) {
     }
 
     function render() {
+        if (eng.drawn) eng.drawn();
         const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg), v = eng.view(), p = pg.page();
         if (p === 'live') drawLive(cv, t, v);
         else if (p === 'stops') drawStops(cv, t, v);
         else if (p === 'trips') drawTrips(cv, t, v);
-        else U.diagPage(cv, t, eng.hv, eng.live, [['Tempo', F(eng.live.speed, 1) + ' km/h'], ['Fahrmodus', String(eng.live.modeRaw)], ['Fahrzeugzustand', String(eng.live.cond)]]);
+        else U.diagPage(cv, t, eng.hv, eng.live, [['Tempo', F(eng.live.speed, 1) + ' km/h'], ['Fahrmodus', String(eng.live.modeRaw)], ['Fahrzeugzustand', String(eng.live.cond)],
+            ['Zuletzt gelesen', U.fresh(v) ? U.fresh(v)[0] : '--']]);
         pg.header(cv, t, [U.demoBadge(v.demo), isNum(v.kw) && v.kw < -3 && { text: 'REKUPERIERT', color: U.GO }]);
         return ui.image('MAIN_GFX', cv);
     }

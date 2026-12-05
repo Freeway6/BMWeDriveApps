@@ -2,7 +2,7 @@
   "id": "i4ev_coach",
   "title": "Effizienz-Coach",
   "description": "Dein echter Verbrauch aus der Energie des Akkus: jetzt gegen das, was dein Auto bei gleichem Tempo üblicherweise braucht, je Fahrt, und wie Tempo, Außentemperatur, Fahrmodus und Klima ihn verändern, mit der Reichweite bei deiner jetzigen Fahrweise",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "autostart": true,
   "vendor": "custom",
   "loggingId": "I4EF",

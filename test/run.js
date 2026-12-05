@@ -258,6 +258,78 @@ test('hv: the current direction is learned from a charge, or set', () => {
     assert.strictEqual(h2.learnSign({ raw: 60 }, 0), null, 'set: not learned');
 });
 
+test('hv: E561 in 4 bytes - one 32-bit value (iX3), or only its last two (i4 and iX in OBDb)', async () => {
+    const { Hv } = L('ev_hv');
+    const c = { bytes: 4, factor: 0.01, min: -1000, max: 1000 }, r = (b) => [0x62, 0xE5, 0x61].concat(b);
+    const v = (b, only16) => Hv.ext16(r(b), c, only16).v;
+    // one 32-bit value: as before, also over 327 A (a DC charge; its last two bytes alone would be -255.36 A) and 655 A
+    near(v(be(-1234, 4)), -12.34, 1e-9);
+    near(v(be(25000, 4)), 250, 1e-9);
+    near(v(be(40000, 4)), 400, 1e-9);
+    near(v(be(-70000, 4)), -700, 1e-9);
+    assert.strictEqual(Hv.ext16(r(be(40000, 4)), c).word, false);
+    // first two bytes that are something else (out of range as one value): the last two alone
+    const x = Hv.ext16(r([0x12, 0x34].concat(be(-500, 2))), c);
+    near(x.v, -5, 1e-9); assert.strictEqual(x.word, true);
+    near(v(be(40000, 4), true), -255.36, 1e-9, 'only16');
+    assert.strictEqual(Hv.ext16(r([0, 0, 1]), c), null, 'short reply');
+    // through the UDS path: such a reply still gives the current, and after three the last two bytes alone count
+    const hv = new Hv(fakeSignals({ '7:E54D': be(37000, 2), '7:E561': [0x12, 0x34].concat(be(-2000, 2)) }), quiet);
+    await hv.init();
+    const p = await hv.power();
+    near(p.a, -20, 1e-9, 'A');
+    near(p.kw, 7.4, 1e-6, 'kW out (app.json sign: + into the battery)');
+    const raw = hv.raws().find((z) => z.key === '7:E561');
+    assert.ok(raw.ok && Math.abs(raw.value + 20) < 1e-9, 'Diagnostics shows the value used');
+    assert.ok(!hv.amp16, 'once is not yet enough');
+    await hv.power(); await hv.power();
+    assert.ok(hv.amp16, 'three times: only the last two bytes from now on');
+    assert.ok(hv.lastOk > 0, 'when it last answered');
+});
+test('hv: the current direction from the charge level - an AC charge, driving, not a jump', () => {
+    const { Hv } = L('ev_hv');
+    // an AC charge, 11 kW in, the current read the other way round than app.json says (- into the battery):
+    // vote() never learns that (it takes 12 kW standing)
+    const hv = new Hv(fakeSignals({}), quiet);
+    hv.applySign('auto', null);
+    let t = 1e12, soc = 40, s = null, n = 0;
+    for (; n < 200 && !s; n++) { s = hv.learnTrend({ raw: -11 }, soc, 80, t); t += 3000; soc += 11 * 3 / 3600 / 80 * 100; }
+    assert.strictEqual(s, 1, 'out = raw x +1');
+    assert.ok(n < 60, 'within a few minutes: ' + n + ' readings');
+    assert.strictEqual(hv.signHow, 'level');
+    for (let i = 0; i < 40; i++) assert.strictEqual(hv.learnSign({ raw: 60 }, 0), null, 'learned: kept');
+    // driving: the level falls while raw is + (out of the battery)
+    const h2 = new Hv(fakeSignals({}), quiet);
+    h2.applySign('auto', null);
+    t = 1e12; soc = 60; s = null;
+    for (let i = 0; i < 400 && !s; i++) { s = h2.learnTrend({ raw: 18 }, soc, 80, t); t += 1000; soc -= 18 / 3600 / 80 * 100; }
+    assert.strictEqual(s, 1);
+    // a charge level that jumps without the power to account for it: nothing learned
+    const h3 = new Hv(fakeSignals({}), quiet);
+    h3.applySign('auto', null);
+    t = 1e12; s = null;
+    for (let i = 0; i < 30; i++) { s = h3.learnTrend({ raw: 0.6 }, i < 15 ? 50 : 50.6, 80, t) || s; t += 3000; }
+    assert.strictEqual(s, null);
+    assert.ok(!h3.signFixed);
+    // set by hand: not learned
+    const h4 = new Hv(fakeSignals({}), quiet);
+    h4.applySign('normal', null);
+    assert.strictEqual(h4.learnTrend({ raw: -11 }, 40, 80, 1e12), null);
+});
+test('ui: what the battery does now, and how fresh the values are', () => {
+    const U = L('ev_ui');
+    assert.strictEqual(U.flow(11.24), 'nimmt 11,2 kW auf');
+    assert.strictEqual(U.flow(-0.6), 'gibt 0,6 kW ab');
+    assert.strictEqual(U.flow(0.01), '0 kW');
+    assert.strictEqual(U.flow(null), '--');
+    const t = 1e12;
+    assert.deepStrictEqual(U.fresh({ link: true, readT: t - 3000 }, t), ['gelesen vor 3 s', false]);
+    assert.deepStrictEqual(U.fresh({ link: true, readT: t - 125000 }, t), ['seit 2 min keine Werte', true]);
+    assert.deepStrictEqual(U.fresh({ link: true, readT: 0 }, t), ['noch keine Werte', true]);
+    assert.strictEqual(U.fresh({ demo: true, link: true, readT: t }, t), null, 'demo');
+    assert.strictEqual(U.fresh({ link: false, readT: t }, t), null, 'no diagnostic link');
+});
+
 /* ---------------- live on the iPhone: ev_live, ev_livedoc ---------------- */
 const os = require('os');
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'i4live-'));

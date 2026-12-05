@@ -27,6 +27,7 @@ const { isNum } = C;
 const W = 1600, H = 520;
 const GRID = '/tmp/i4ev-charge-grid.json';
 const BG_MS = 60000, SHOWN_MS = 10000;
+const DRAWN_MS = 5000;           // the screen counts as up when it was drawn this recently (besides the kit's word)
 const KEEP_H = 6;
 const NAMES = { now: 'Jetzt', plan: 'Planen', hist: 'Verlauf', diag: 'Diagnose' };
 
@@ -52,14 +53,17 @@ function stateOf(T, warmAt) {
 
 function engine(env) {
     const { log, settings, spec } = env;
-    const store = new C.Store(env.dataDir, 'precond.json', { hist: [], pick: {} }, log);
+    const store = new C.Store(env.dataDir, 'precond.json', { hist: [], pick: {}, sign: null }, log);
     const st = store.data;
     const hv = new Hv(env.signals, log, spec.config && spec.config.hv);
     hv.usePick(st.pick);
+    hv.applySign('auto', st.sign);
     const live = watchCar(env.signals, log, ['speed', 'env', 'cond', 'eff'], { battOffset: () => settings.get('battOffset') });
     const now = { temp: null, tempT: 0, soc: null, socT: 0, kw: null, kwT: 0, src: null };
     const recent = [];            // [t, coldest cell] of the last 10 minutes
-    let visible = false, stopped = false, wake = null, grid = null, gridT = 0;
+    let visible = false, drawnT = 0, stopped = false, wake = null, grid = null, gridT = 0;
+    // the screen is up: the kit says so, or it was drawn just now (whoever looks at it is in the car: read, left or not)
+    const shown = () => visible || Date.now() - drawnT < DRAWN_MS;
 
     /** The cells: the battery unit's (lowest, highest, average), else the car's own battery temperature signal. */
     const cells = () => {
@@ -86,8 +90,16 @@ function engine(env) {
         const t = Date.now();
         const g = await hv.group('temp');
         if (g && (isNum(g.min) || isNum(g.avg))) { now.temp = { min: isNum(g.min) ? g.min : g.avg, max: g.max, avg: isNum(g.avg) ? g.avg : (isNum(g.min) && isNum(g.max) ? (g.min + g.max) / 2 : null) }; now.tempT = t; }
-        if (t - now.socT > (visible ? 30000 : 300000)) { const s = await hv.value('soc'); if (s !== null) { now.soc = s; now.socT = t; } }
-        if (visible) { const p = await hv.power(true, 10000); if (p) { now.kw = p.kw; now.kwT = t; } }
+        if (t - now.socT > (shown() ? 30000 : 300000)) { const s = await hv.value('soc'); if (s !== null) { now.soc = s; now.socT = t; } }
+        if (shown()) {
+            const p = await hv.power(true, 10000);
+            if (p) {
+                // the current's direction from the charge level going up or down ("Lädt gerade" needs it)
+                const s = hv.learnSign(p, live.speed) || hv.learnTrend(p, now.soc, null, t);
+                if (s) { st.sign = s; store.save(true); }
+                now.kw = p.kw; now.kwT = t;
+            }
+        }
         keep(t);
     }
     const sleep = (ms) => new Promise((res) => { const tm = setTimeout(() => { wake = null; res(); }, ms); wake = () => { clearTimeout(tm); wake = null; res(); }; });
@@ -97,10 +109,11 @@ function engine(env) {
             try {
                 if (Date.now() - gridT > 60000) { const j = C.readJson(GRID, null); grid = j && j.grid ? j.grid : null; gridT = Date.now(); }
                 if (demoOn()) demoTick();
-                else if (hv.available && !live.left()) await read();
+                // the screen up: whatever the car's state says (it may count as left with someone in it)
+                else if (hv.available && (shown() || !live.left())) await read();
                 else if (live.batt) keep(Date.now());           // the car's own signal costs nothing
             } catch (e) { log.warn('read: ' + (e && e.message || e)); }
-            await sleep(visible || demoOn() ? SHOWN_MS : BG_MS);
+            await sleep(shown() || demoOn() ? SHOWN_MS : BG_MS);
         }
     }
 
@@ -129,6 +142,8 @@ function engine(env) {
     return {
         ok: true, hv, live,
         setVisible(v) { visible = v; if (v && wake) wake(); },
+        /** A frame was drawn: the screen is up (also when the kit has not said so); after a pause, read now. */
+        drawn() { const was = shown(); drawnT = Date.now(); if (!was && wake) wake(); },
         readNow() { if (wake) wake(); },
         view() {
             if (demoOn()) {
@@ -138,7 +153,7 @@ function engine(env) {
             }
             const c = cells();
             return { demo: false, cells: c, soc: now.soc, kw: Date.now() - now.kwT < 30000 ? now.kw : null, ambient: live.ambient, speed: live.speed,
-                rate: slope(recent), hist: st.hist, grid, link: hv.available, left: live.left() };
+                rate: slope(recent), hist: st.hist, grid, link: hv.available, left: live.left(), readT: hv.lastOk };
         },
         stop() { stopped = true; if (wake) wake(); },
     };
@@ -266,12 +281,13 @@ function startUi(ctx, eng) {
     }
 
     function render() {
+        if (eng.drawn) eng.drawn();
         const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg), v = eng.view(), p = pg.page();
         if (p === 'now') drawNow(cv, t, v);
         else if (p === 'plan') drawPlan(cv, t, v);
         else if (p === 'hist') drawHist(cv, t, v);
         else U.diagPage(cv, t, eng.hv, eng.live, [['gelernte Felder', v.grid ? String(Object.keys(v.grid).length) : 'keine (Ladekurve nicht installiert oder noch nichts gelernt)'],
-            ['Akkutemp. des Autos', JSON.stringify(eng.live.batt)], ['Fahrzeugzustand', String(eng.live.cond)]]);
+            ['Akkutemp. des Autos', JSON.stringify(eng.live.batt)], ['Fahrzeugzustand', String(eng.live.cond)], ['Zuletzt gelesen', U.fresh(v) ? U.fresh(v)[0] : '--']]);
         const st = stateOf(v.cells ? v.cells.min : null, settings.get('warmAt'));
         pg.header(cv, t, [U.demoBadge(v.demo), v.cells && { text: st[0], color: col(t, st[1]) }]);
         return ui.image('MAIN_GFX', cv);

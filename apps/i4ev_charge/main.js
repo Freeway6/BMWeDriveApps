@@ -41,6 +41,8 @@ const LEFT_GRACE = 10 * 60000;
 const LOSS = { DC: 1.05, AC: 1.1 };      // energy from the charger per kWh into the battery (estimate)
 const NAMES = { live: 'Jetzt', curve: 'Kurve', log: 'Ladungen', phone: 'iPhone', diag: 'Diagnose' };
 const IDLE_LIVE_MS = 5 * 60000;            // live, not charging: the state this often
+const SHOWN_MS = 5000;                     // the screen counts as up when it was drawn this recently (besides the kit's word)
+const SHOWN_READ_MS = 2500;                // the screen up, not charging: read this often
 
 /* ---------------- the recorder: runs from the start, with or without the screens ---------------- */
 function engine(env) {
@@ -50,9 +52,11 @@ function engine(env) {
     const hv = new Hv(env.signals, log, spec.config && spec.config.hv);
     hv.usePick(st.pick);
     const live = watchCar(env.signals, log, ['speed', 'env', 'cond', 'eff', 'lsc']);
-    const now = { kwIn: null, v: null, a: null, soc: null, temp: null, energy: null, t: 0 };
-    let visible = false, stopped = false, leftSince = 0, lastIdle = 0, lastSoc = 0, lastTemp = 0, lastEnergy = 0, resumed = false, gridDirty = false;
+    const now = { kwIn: null, v: null, a: null, soc: null, temp: null, energy: null, t: 0, socT: 0 };
+    let visible = false, drawnT = 0, stopped = false, leftSince = 0, lastIdle = 0, lastSoc = 0, lastTemp = 0, lastEnergy = 0, resumed = false, gridDirty = false;
     let wake = null;
+    // the screen is up: the kit says so, or it was drawn just now (whoever looks at it is in the car: read, left or not)
+    const shown = () => visible || Date.now() - drawnT < SHOWN_MS;
     // live on the iPhone: the link sends in a loop of its own; liveNow: send at the next round (a start, an end)
     const liveCfg = (spec.config && spec.config.live) || {};
     const link = new LiveLink({ dataDir: env.dataDir, log, relay: liveCfg.relay || null, tls: liveCfg.tls, enabled: () => !!settings.get('live') });
@@ -90,9 +94,16 @@ function engine(env) {
             if (s) { st.sign = s; store.save(true); }
             now.kwIn = -p.kw; now.v = p.v; now.a = p.a; now.t = t;
         }
-        if (!open || t - lastSoc > 10000) { const s = await hv.value('soc'); if (s !== null) { now.soc = s; lastSoc = t; } }
+        // the charge level: every read while the screen is up or no charge goes on, else every 10 s
+        if (!open || shown() || t - lastSoc > 10000) { const s = await hv.value('soc'); if (s !== null) { now.soc = s; now.socT = Date.now(); lastSoc = t; } }
         if (t - lastTemp > (open ? 20000 : 60000)) { const g = await hv.group('temp'); if (g) { now.temp = g; lastTemp = t; } }
         if (!now.energy || t - lastEnergy > (open ? 60000 : 300000)) { const e = await hv.group('energy'); if (e) { now.energy = e; lastEnergy = t; } }
+        // the current's direction from the charge level going up or down (an AC charge, the car's own draw): vote()
+        // above learns it only from a DC charge or a long drive, and a wrong one hides every AC charge
+        if (p) {
+            const s = hv.learnTrend(p, now.soc, now.energy && now.energy.cap, t);
+            if (s) { st.sign = s; store.save(true); now.kwIn = -p.kw; }
+        }
         if (!resumed && now.soc !== null) {
             resumed = true;
             if (tracker.resume(t, now.soc)) log.info('a charge the head unit slept through: closed at ' + G.fmt(now.soc, 1) + ' %');
@@ -146,8 +157,11 @@ function engine(env) {
                 const open = !!tracker.open, moving = isNum(live.speed) && live.speed > 3;
                 if (hv.available && !demoOn()) {
                     if (open) { await read(true); wait = (settings.get('sample') || 2) * 1000; }
-                    else if (!moving && (!leftSince || t - leftSince < LEFT_GRACE) && (visible || t - lastIdle >= IDLE_MS)) {
-                        await read(false); lastIdle = t; wait = visible ? 3000 : IDLE_MS;
+                    // the screen up: every few seconds, whatever the car's state says (it may count as left with
+                    // someone in it); else only standing, not left (or just), every IDLE_MS: reads keep the car awake
+                    else if (shown()) { await read(false); lastIdle = t; wait = SHOWN_READ_MS; }
+                    else if (!moving && (!leftSince || t - leftSince < LEFT_GRACE) && t - lastIdle >= IDLE_MS) {
+                        await read(false); lastIdle = t; wait = IDLE_MS;
                     }
                 }
                 if (demoOn()) demoTick();
@@ -176,13 +190,16 @@ function engine(env) {
     return {
         ok: true, hv, live, st, store, settings, link,
         setVisible(v) { visible = v; if (v && wake) wake(); },
+        /** A frame was drawn: the screen is up (also when the kit has not said so); after a pause, read now. */
+        drawn() { const was = shown(); drawnT = Date.now(); if (!was && wake) wake(); },
+        shown,
         /** Live: send the state and curve now (button), a new pairing (button, twice). */
         liveSend() { liveNow = true; liveCurveKey = ''; if (wake) wake(); },
         liveRekey() { link.rekey(); liveNow = true; liveCurveKey = ''; if (wake) wake(); },
         /** What the screens show: the real recorder's, or the demo's. */
         view() {
             if (demoOn()) { if (!demo) demoTick(); return { demo: true, st: demo.st, open: demo.st.open, now: demo.now, link: true }; }
-            return { demo: false, st, open: st.open, now, link: hv.available, cellT: cellT(), left: !!leftSince };
+            return { demo: false, st, open: st.open, now, link: hv.available, cellT: cellT(), left: !!leftSince, readT: hv.lastOk };
         },
         pin(id) { const s = demoOn() && demo ? demo.st : st; s.pinned = s.pinned === id ? null : id; store.save(true); },
         stop() { stopped = true; link.stop(); if (wake) wake(); },
@@ -270,18 +287,22 @@ function startUi(ctx, eng) {
         const charging = !!o;
         const state = !v.link ? ['NOCH KEINE DIAGNOSEVERBINDUNG', t.warn] : charging ? ['LÄDT  ' + (o.dc || o.peak > 11.5 ? 'DC' : 'AC'), U.GO] : ['LÄDT NICHT', t.dim];
         U.tag(cv, t, r.x + 24, r.y + 92, state[0], state[1], 24);
+        // how fresh the values are: read every few seconds while this shows, so an old one means no answers
+        const fresh = U.fresh(v);
+        if (fresh) cv.text(fresh[0], r.x + r.w - 24, r.y + 92, 20, fresh[1] ? t.warn : t.dim, { align: 'right' });
         const cT = isNum(v.cellT) ? v.cellT : n.temp && n.temp.min;
         if (charging) {
-            U.big(cv, t, r.x + 24, r.y + 236, isNum(n.kwIn) ? F(Math.max(0, n.kwIn), 0) : '--', 'kW', 150, t.text);
+            // the power: a reading older than 30 s is no "now" (the corner says how old the values are)
+            const kwNow = isNum(n.kwIn) && Date.now() - (n.t || 0) < 30000 ? n.kwIn : null;
+            U.big(cv, t, r.x + 24, r.y + 236, isNum(kwNow) ? F(Math.max(0, kwNow), 0) : '--', 'kW', 150, t.text);
             const el = o.t1 - o.t0;
             const peak = o.peak || 0, socNow = isNum(n.soc) ? n.soc : o.soc1;
-            // the time left: the expected curve scaled to how this charge goes now, no more than its peak so far (the station)
+            // the time left: the same forecast the iPhone gets (lib/ev_livedoc.js): DC along the expected curve scaled to
+            // how this charge goes now, no more than its peak so far (the station); AC at the power now
             let eta = null;
-            if (isNum(socNow) && socNow < target) {
-                const exp = M.expectKw(socNow, cT, { battery: settings.get('battery'), grid: v.st.grid });
-                const f = isNum(n.kwIn) && exp > 1 ? G.clamp(n.kwIn / exp, 0.3, 1.3) : 1;
-                const m = M.chargeMinutes(socNow, target, cT, { battery: settings.get('battery'), grid: v.st.grid, charger: peak > 5 ? peak : null });
-                eta = m ? (m.min - M.RAMP_MIN) / f : null;
+            if (isNum(socNow) && socNow < target && isNum(kwNow)) {
+                const fc = D.forecast(socNow, cT, Math.max(0, kwNow), { battery: settings.get('battery'), grid: v.st.grid, peak, ac: !(o.dc || o.peak > 11.5) });
+                eta = D.minutesTo(fc, target);
             }
             const rows = [
                 ['Ladestand', F(socNow, 1) + ' %   von ' + F(o.soc0, 1) + ' %'],
@@ -292,15 +313,17 @@ function startUi(ctx, eng) {
             ];
             rows.forEach((x, i) => U.row(cv, t, r.x + 24, r.w - 48, r.y + 290 + i * 38, x[0], x[1]));
         } else {
-            U.big(cv, t, r.x + 24, r.y + 236, isNum(n.soc) ? F(n.soc, 0) : '--', '%', 150, t.text);
+            U.big(cv, t, r.x + 24, r.y + 236, isNum(n.soc) ? F(n.soc, 1) : '--', '%', 150, t.text);
             const last = list[0];
             const rows = [
+                // what the battery does now, also without a charge: power in or out (live)
+                ['Akku jetzt', U.flow(isNum(n.kwIn) && Date.now() - n.t < 30000 ? n.kwIn : null)],
                 ['Energie im Akku', n.energy && isNum(n.energy.stored) ? F(n.energy.stored, 1) + ' von ' + F(n.energy.cap, 1) + ' kWh' : '--'],
                 ['Zellen', isNum(cT) ? fmtT(cT) + (n.temp && isNum(n.temp.max) ? ' - ' + fmtT(n.temp.max) : '') : '--'],
                 ['Letzte Ladung', last ? C.when(last.t0) + '   ' + last.kind + ' ' + F(last.soc0, 0) + ' -> ' + F(last.soc1, 0) + ' %' : 'noch keine'],
                 ['', v.link ? 'Einstecken: Die Ladung wird von selbst aufgezeichnet' : 'Warte auf das Batteriesteuergerät'],
             ];
-            rows.forEach((x, i) => U.row(cv, t, r.x + 24, r.w - 48, r.y + 290 + i * 44, x[0], x[1], i === 3 ? t.dim : null));
+            rows.forEach((x, i) => U.row(cv, t, r.x + 24, r.w - 48, r.y + 290 + i * 38, x[0], x[1], i === 4 ? t.dim : null));
         }
         // the curve: this charge (or the last), its reference, and what the model expects at the cells' temperature now
         // a charge going on has no kind yet, only its dc flag (reference() compares kinds)
@@ -429,13 +452,17 @@ function startUi(ctx, eng) {
     }
 
     function render() {
+        if (eng.drawn) eng.drawn();
         const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg), v = eng.view(), p = pg.page();
         if (rekeyArmed && Date.now() - rekeyArmed >= 8000) { rekeyArmed = 0; labels(); }
         if (p === 'live') drawLive(cv, t, v);
         else if (p === 'curve') drawCurve(cv, t, v);
         else if (p === 'log') drawLog(cv, t, v);
         else if (p === 'phone') drawPhone(cv, t, v);
-        else U.diagPage(cv, t, eng.hv, eng.live, [['gelernte Felder', String(Object.keys(v.st.grid || {}).length)], ['Tempo', F(eng.live.speed, 1) + ' km/h'], ['Fahrzeugzustand', String(eng.live.cond)]]);
+        else U.diagPage(cv, t, eng.hv, eng.live, [['gelernte Felder', String(Object.keys(v.st.grid || {}).length)], ['Tempo', F(eng.live.speed, 1) + ' km/h'],
+            ['Fahrzeugzustand', String(eng.live.cond) + (v.left ? '  (abgestellt: ohne Bildschirm nur 10 min gelesen)' : '')],
+            ['Akku jetzt', U.flow(v.now && isNum(v.now.kwIn) ? v.now.kwIn : null) + (v.now && isNum(v.now.v) ? '   ' + F(v.now.v, 1) + ' V  ' + F(v.now.a, 2) + ' A' : '')],
+            ['Zuletzt gelesen', U.fresh(v) ? U.fresh(v)[0] : '--']]);
         pg.header(cv, t, [U.demoBadge(v.demo), v.open && { text: 'LÄDT', color: U.GO }]);
         return ui.image('MAIN_GFX', cv);
     }

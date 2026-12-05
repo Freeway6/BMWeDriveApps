@@ -86,7 +86,9 @@ function engine(env) {
         onClose: (s) => { log.info('drive ' + G.fmt(s.km, 1) + ' km, ' + G.fmt(s.cons, 1) + ' kWh/100 km'); st.pick = hv.pick; store.save(true); },
     });
     const now = { e: null, cap: null, t: 0 };
-    let visible = false, stopped = false, wake = null;
+    let visible = false, drawnT = 0, stopped = false, wake = null;
+    // the screen is up: the kit says so, or it was drawn just now (whoever looks at it is in the car: read, left or not)
+    const shown = () => visible || Date.now() - drawnT < 5000;
 
     /** kWh in the battery now: its own figure, else the charge level x usable kWh. */
     async function energy() {
@@ -104,7 +106,7 @@ function engine(env) {
             try {
                 rec.check(t0);
                 if (demoOn()) { demoTick(); wait = 500; }
-                else if (hv.available && !live.left() && (rec.trips.open || visible || live.driving())) {
+                else if (hv.available && (shown() || (!live.left() && (rec.trips.open || live.driving())))) {
                     const e = await energy();
                     if (isNum(e)) { now.e = e; now.t = Date.now(); rec.energy(now.t, e, { amb: live.ambient, mode: live.mode, climate: live.climate }); }
                     if (rec.trips.open) store.save(false, 120000);
@@ -159,9 +161,11 @@ function engine(env) {
     return {
         ok: true, hv, live,
         setVisible(v) { visible = v; if (v && wake) wake(); },
+        /** A frame was drawn: the screen is up (also when the kit has not said so); after a pause, read now. */
+        drawn() { const was = shown(); drawnT = Date.now(); if (!was && wake) wake(); },
         view() {
             if (demoOn()) { if (!demo) demoTick(); return { demo: true, st: demo.st, r: demo.r, e: demo.now.e, amb: 8, mode: demo.now.mode, link: true }; }
-            return { demo: false, st, r: rec, e: now.e, amb: live.ambient, mode: live.mode, link: hv.available };
+            return { demo: false, st, r: rec, e: now.e, amb: live.ambient, mode: live.mode, link: hv.available, readT: hv.lastOk };
         },
         stop() { stopped = true; if (wake) wake(); },
     };
@@ -286,13 +290,14 @@ function startUi(ctx, eng) {
     }
 
     function render() {
+        if (eng.drawn) eng.drawn();
         const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg), v = eng.view(), p = pg.page();
         if (p === 'coach') drawCoach(cv, t, v);
         else if (p === 'speed') drawSpeed(cv, t, v);
         else if (p === 'cond') drawCond(cv, t, v);
         else if (p === 'trips') drawTrips(cv, t, v);
         else U.diagPage(cv, t, eng.hv, eng.live, [['Energie jetzt', F(v.e, 2) + ' kWh'], ['Tempo', F(eng.live.speed, 1) + ' km/h'], ['Fahrmodus', String(eng.live.modeRaw)],
-            ['Klima', String(eng.live.climate)], ['Fahrzeugzustand', String(eng.live.cond)]]);
+            ['Klima', String(eng.live.climate)], ['Fahrzeugzustand', String(eng.live.cond)], ['Zuletzt gelesen', U.fresh(v) ? U.fresh(v)[0] : '--']]);
         pg.header(cv, t, [U.demoBadge(v.demo)]);
         return ui.image('MAIN_GFX', cv);
     }
