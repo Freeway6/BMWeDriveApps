@@ -1,20 +1,49 @@
 #!/bin/sh
-# Every app on the car's whole centre display (tools/screen.js), each page in turn with demo data:
-# preview/id8/<id>/screen-<n>.png (iDrive 8, 2880 x 960) and preview/id7/<id>/ (iDrive 7, 1920 x 720).
-#
-#   tools/screens.sh                 # every app
-#   tools/screens.sh i4ev_charge     # one
-set -e
+# Each page on both centre displays, including diagnostics and settings.
+#   tools/screens.sh [i4ev_charge ...]       DEMO=off for empty states
+#   tools/screens.sh --docs                  refresh the README images (ImageMagick)
+set -eu
 cd "$(dirname "$0")/.."
-apps="$*"
-[ -n "$apps" ] || apps=$(ls apps)
-for id in $apps; do
+docs=false
+if [ "${1:-}" = --docs ]; then docs=true; shift; fi
+if [ "$#" -eq 0 ]; then set -- i4ev_charge i4ev_coach i4ev_precond i4ev_regen; fi
+for id do
+    case "$id" in
+        i4ev_charge)  names="now curve log phone" ;;
+        i4ev_precond) names="now plan history" ;;
+        i4ev_regen)   names="now events braking drives" ;;
+        i4ev_coach)   names="now speed conditions drives" ;;
+        *) echo "Unknown app $id" >&2; exit 1 ;;
+    esac
     python3 tools/build.py --preview-only "$id" >/dev/null
     for scr in id8:2880x960 id7:1920x720; do
         name=${scr%%:*}; size=${scr#*:}
-        rm -rf "preview/$name/$id"
-        # the first page after 3 s of demo data, then each page in turn (Next page), the Diagnostics page last
-        node tools/screen.js "dist/$id" "preview/$name/$id" --screen "$size" --set diagPage=true wait=3 render \
-            BTN_PAGE wait=1 render BTN_PAGE wait=1 render BTN_PAGE wait=1 render BTN_PAGE wait=1 render 2>&1 | grep '^screen' || true
+        out="preview/$name/$id"
+        if "$docs"; then
+            if [ "$name" != id8 ]; then continue; fi
+            out="preview/docs/$id"
+        fi
+        mkdir -p "$out"
+        set -- --screen "$size" --set live=false
+        if "$docs"; then set -- "$@" --set demo=on --set diagPage=false
+        else set -- "$@" --set "demo=${DEMO:-on}" --set diagPage=true; fi
+        count=0
+        for page in $names; do
+            if [ "$count" -gt 0 ]; then set -- "$@" BTN_PAGE; fi
+            set -- "$@" render
+            count=$((count + 1))
+        done
+        if ! "$docs"; then set -- "$@" BTN_PAGE render settings render; count=$((count + 2)); fi
+        node tools/screen.js "dist/$id" "$out" "$@" >"$out/screens.log" 2>&1 || { cat "$out/screens.log"; exit 1; }
+        grep '^screen ' "$out/screens.log"
+        test "$(grep -c '^screen ' "$out/screens.log")" -eq "$count"
+        if "$docs"; then
+            i=0
+            for page in $names; do
+                convert "$out/screen-$i.png" -crop 2880x764+0+76 +repage -resize 1920x -strip \
+                    "docs/screenshots/${id#i4ev_}-$page.png"
+                i=$((i + 1))
+            done
+        fi
     done
 done
