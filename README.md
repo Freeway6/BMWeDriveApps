@@ -9,7 +9,7 @@ andere BMW mit eDrive der 5. Generation (iX3, iX). Installiert werden sie über 
 | **Ladekurve** | Zeichnet jede Ladung auf: Leistung über Ladestand, Zelltemperatur, Energie, Kosten und die Zeit pro 10 %. Vergleicht jede Ladung mit deiner besten und lernt, was dein Auto bei welcher Temperatur wirklich lädt. Auf Wunsch **live auf iPhone und Apple Watch** (siehe unten). |
 | **Vorkonditionierung** | Ist der Akku warm genug zum Schnellladen? Zeigt Zelltemperatur, Aufwärmrate, die erwartete DC-Leistung und die Zeit bis 80 % (jetzt und bei warmem Akku) und was eine Ankunft in 10, 20 oder 30 Minuten bringt. |
 | **Rekuperation** | Zeigt die zurückgewonnene Energie pro Fahrt und insgesamt, ihren Anteil am Verbrauch und die gewonnene Reichweite. Für jede Bremsung: wie viel der Bewegungsenergie zurück in den Akku ging, je nach Bremsstärke. |
-| **Effizienz-Coach** | Zeigt den echten Verbrauch aus der Energie des Akkus, verglichen mit dem, was dein Auto bei gleichem Tempo sonst braucht. Dazu Verbrauch nach Tempo, Außentemperatur, Fahrmodus und Klima, sowie die Reichweite beim aktuellen Fahrstil. |
+| **Effizienz-Coach** | Zeigt den Live-Verbrauch, den Durchschnitt der letzten Kilometer und die geschätzte Reichweite. Vergleiche deinen Verbrauch bei gleichem Tempo oder nach Außentemperatur, Fahrmodus und Klima. |
 
 > Inoffizielles Hobbyprojekt ohne Verbindung zu BMW. Bitte die Apps nur im Stand oder als Beifahrer bedienen.
 > Sie **lesen nur** (UDS `0x22 ReadDataByIdentifier`) und schreiben nichts ins Auto. Die Nutzung erfolgt auf eigenes Risiko.
@@ -18,15 +18,16 @@ andere BMW mit eDrive der 5. Generation (iX3, iX). Installiert werden sie über 
 
 Im Vollbild mit Touch-Unterstützung öffnet ein Tipp auf die obere Leiste die gewünschte Seite.
 Unter **Jetzt** stehen die wichtigsten Werte links, Verlauf oder Vergleich rechts. Der weiße Punkt
-im Bogen zeigt den Messwert. Der Strich markiert je nach App Ladeziel, Temperaturgrenze,
-Nullpunkt oder den üblichen Verbrauch.
+im Bogen zeigt den Messwert. Der Strich markiert je nach App das Ladeziel, die
+Temperaturgrenze oder den Nullpunkt.
 
 | Aufgabe | So geht es |
 |---|---|
 | Eine Ladung vergleichen | In **Ladungen** auf eine Zeile tippen. Unter **Kurve** mit **Neuere** und **Ältere** wechseln oder **Als Referenz** wählen. **Referenz lösen** schaltet zurück zum automatischen Vergleich. |
 | Den Ladestopp planen | In **Vorkonditionierung** unter **Planen** die erwartete Leistung und Dauer bei Ankunft prüfen. Ladeziel und Schnelllader stehen unter **Einstellungen**. Die App schaltet die Heizung nicht ein. |
 | Bremsungen ansehen | In **Rekuperation** auf **Alle anzeigen** tippen. **Bremsstärke** vergleicht den geschätzten Anteil der Bremsenergie, der in den Akku zurückfloss. |
-| Verbrauch vergleichen | Im **Effizienz-Coach** oben 2, 5 oder 10 km wählen. Nach Fahrtende zeigt **Jetzt** die letzte Fahrt und bis zu vier frühere Fahrten. |
+| Live-Verbrauch ablesen | Im **Effizienz-Coach** zeigt der Bogen unter **Jetzt** den Momentanverbrauch. Bei Rekuperation wird der Wert negativ und der Bogen grün. Unter 5 km/h oder bei fehlendem Tempo erscheint die Akkuleistung in kW. |
+| Verbrauch vergleichen | Neben dem Bogen den Schnitt über 2, 5 oder 10 km wählen. Aus diesem Schnitt schätzt der Coach die Reichweite. Nach Fahrtende zeigt **Jetzt** die letzte Fahrt und bis zu vier frühere Fahrten. |
 | Ältere Werte finden | In einer Liste nach oben wischen oder **Ältere** antippen. Der Zähler zeigt den sichtbaren Abschnitt. Auch die Diagnoseseite lässt sich durchblättern. |
 
 Wenn der Store-Renderer die Controller-Eingaben weiterreicht, wechselt Drehen den Fokus und
@@ -41,7 +42,8 @@ Demodaten** die Option **Nie**. Ein Doppelstrich steht für einen fehlenden oder
 ## Stand
 
 - Frühere Versionen liefen auf einem i4 mit iDrive 8. Die überarbeitete Oberfläche (Ladekurve 0.5.0,
-  übrige Apps 0.4.0) wurde im Simulator geprüft. Der Test dieser Versionen auf der Headunit steht aus.
+  Effizienz-Coach 0.4.1, Vorkonditionierung und Rekuperation 0.4.0) wurde im Simulator geprüft.
+  Der Test dieser Versionen auf der Headunit steht aus.
 - **Die DIDs** des Batteriesteuergeräts (SME, `0x07`) stammen aus Mitschnitten bei [OBDb](https://github.com/OBDb),
   inzwischen auch vom i4 ([BMW-i4](https://github.com/OBDb/BMW-i4)):
   - Ladestand `E5CE`, Spannung `E54D`, Strom `E561`, Energie `E5C7`, Zelltemperaturen `DDC0`, Zellspannungen
@@ -50,7 +52,7 @@ Demodaten** die Option **Nie**. Ein Doppelstrich steht für einen fehlenden oder
     iX3 als einen 32-Bit-Wert. Die Apps kommen mit beidem zurecht.
   - Die Stromrichtung lernen die Apps selbst: daraus, ob der Ladestand steigt oder fällt.
 - **Getestet:**
-  - 27 Logiktests in `node test/run.js`, darunter der ganze UDS-Weg gegen ein simuliertes Batteriesteuergerät für die DIDs der 5. und der 4. Generation, der Live-Weg zum iPhone (Verschlüsselung, Namensauflösung über das Uplink, TLS, Relay) und die Breite der Seiten auf iDrive 8;
+  - 29 Logiktests in `node test/run.js`, darunter der UDS-Weg gegen ein simuliertes Batteriesteuergerät der 5. und 4. Generation, Live-Verbrauch und Messausfälle im Coach, der Live-Weg zum iPhone (Verschlüsselung, Namensauflösung über das Uplink, TLS, Relay) und die Breite der Seiten auf iDrive 8,
   - die Ladekurve gegen ein simuliertes i4 (`node tools/sim_charge.js`): das Auto meldet „abgestellt“, obwohl jemand
     drin sitzt; AC-Laden mit andersherum gezähltem Strom; DC mit über 327 A;
   - 6 Tests des Relays in `node relay/test/run.mjs`;
@@ -91,6 +93,12 @@ langsamer (PNG, etwa 2 Bilder/s).
   - Zellspannungen `E553`.
 - **Kombi** (`0x60`): Kilometerstand `D10D`. **Ladeeinheit** (`0x14`): DC-Stecker `DEF7`.
 - **Fahrzeugsignale** (SOME/IP, ohne Anfrage): Tempo, Außentemperatur, Fahrzeugzustand, Fahrmodus, Klima an/aus, Batterietemperatur.
+- **Live-Verbrauch im Effizienz-Coach** ergibt sich aus der Akkuleistung in kW mal 100 geteilt durch das Tempo in km/h.
+  Auf **Jetzt** fragt der Coach den Akkustrom etwa jede Sekunde ab und verwendet die Spannung für rund drei Sekunden.
+  Fehlen aktuelle Messwerte für die Leistung, erscheint „Keine Messung“. Ohne aktuelle Restenergie entfällt die
+  Reichweitenschätzung. Bei der Einheit mi/kWh zeigt der Coach bei null oder negativer Leistung den Wert in kW.
+  Die Fahrtaufzeichnung nutzt weiterhin die Änderung der gespeicherten
+  Energie im eingestellten Intervall von 5, 10 oder 20 Sekunden.
 - **Stromrichtung:** Die Apps lernen sie selbst. Laden im Stand mit mehr als 12 kW heißt „in den Akku“. Erzwingen lässt sie sich mit der Einstellung *Stromrichtung des Akkus*.
 - **Bus-Ruhe:** Ist das Auto abgeschlossen und verlassen (Fahrzeugzustand ≤ 3), lesen die Apps nicht, damit es einschlafen kann.
   - Ausnahme 1: eine laufende Ladung.
@@ -175,7 +183,7 @@ Aufteilung an den verfügbaren Platz an. Ohne Renderer zeichnen die Apps eine 16
 
 **Effizienz-Coach**
 
-![Effizienz-Coach: Verbrauch der letzten 5 km gegen den üblichen](docs/screenshots/coach-now.png)
+![Live-Verbrauch und Durchschnitt der letzten 5 km im Effizienz-Coach](docs/screenshots/coach-now.png)
 ![Effizienz-Coach: Verbrauch nach Tempo](docs/screenshots/coach-speed.png)
 ![Effizienz-Coach: Verbrauch nach Außentemperatur, Fahrmodus und Klima](docs/screenshots/coach-conditions.png)
 ![Effizienz-Coach: Liste der Fahrten gegen den üblichen Verbrauch](docs/screenshots/coach-drives.png)

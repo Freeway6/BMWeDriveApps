@@ -1,8 +1,8 @@
 {
   "id": "i4ev_coach",
   "title": "Effizienz-Coach",
-  "description": "Dein echter Verbrauch aus der Energie des Akkus: jetzt gegen das, was dein Auto bei gleichem Tempo üblicherweise braucht, je Fahrt, und wie Tempo, Außentemperatur, Fahrmodus und Klima ihn verändern, mit der Reichweite bei deiner jetzigen Fahrweise",
-  "version": "0.4.0",
+  "description": "Live-Verbrauch aus Akkuleistung und Tempo, Durchschnitt über die letzten 2, 5 oder 10 km und geschätzte Reichweite. Vergleiche deine Fahrten nach Tempo, Außentemperatur, Fahrmodus und Klima.",
+  "version": "0.4.1",
   "autostart": true,
   "vendor": "custom",
   "loggingId": "I4EF",
@@ -68,7 +68,7 @@
   "settings": [
     {
       "key": "window",
-      "label": "Strecke für den aktuellen Verbrauch",
+      "label": "Strecke für den Durchschnitt",
       "type": "number",
       "unit": "km",
       "default": 5,
@@ -220,6 +220,30 @@
       "group": "Diagnose und Demo"
     },
     {
+      "key": "signMode",
+      "label": "Stromrichtung des Akkus",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Automatisch (gelernt)"
+        ],
+        [
+          "normal",
+          "Wie in app.json"
+        ],
+        [
+          "reversed",
+          "Umgekehrt"
+        ]
+      ],
+      "when": {
+        "diagPage": true
+      },
+      "group": "Diagnose und Demo"
+    },
+    {
       "key": "demo",
       "label": "Demodaten",
       "type": "choice",
@@ -243,7 +267,7 @@
   ],
   "config": {
     "hv": {
-      "comment": "UDS identifiers: lib/ev_hv.js DEFAULTS (energy E5C7: stored and usable kWh; soc E5CE when the energy does not answer). A key here replaces that list for this app."
+      "comment": "UDS identifiers in lib/ev_hv.js DEFAULTS. Energy E5C7 (fallback SOC E5CE), live pack power from current E561 and voltage E54D. A key here replaces that list for this app."
     }
   }
 }

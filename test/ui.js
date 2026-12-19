@@ -44,6 +44,7 @@ function view(name, dir) {
             slices.forEach((s) => coach.slice(s));
             v.r = { coach, trips: { open: { km: 6, kwh: 0.93 } }, slices };
             v.e = 40;
+            v.kw = 16;
         }
     }
     return v;
@@ -54,9 +55,10 @@ async function start(name) {
     const dataDir = path.join(root, 'preview', 'ui-test-' + name);
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir);
     const v = view(name, dir), errors = [], labels = {};
-    let reads = 0, pairs = 0, scans = 0, visible = null, words = [], boxes = [];
+    let reads = 0, pairs = 0, scans = 0, visible = null, words = [], boxes = [], overview = false;
     const engine = {
         ok: true, live: { raw: { a: 12, b: 'long '.repeat(100) } }, view: () => v, setVisible() {},
+        drawn(onOverview) { overview = onOverview; },
         readNow() { reads++; }, pin(id) { v.st.pinned = v.st.pinned === id ? null : id; },
         link: { status: () => ({ configured: true, sent: 0, uplink: 'online', relayHost: 'example.invalid' }),
             pairUrl() { scans++; return 'https://example.invalid/test'; } },
@@ -145,6 +147,10 @@ async function start(name) {
     const sheet = listSheet(settings);
     sheet.settings = true;
     assert(display.openSheet(sheet));
+    if (name === 'coach') {
+        await render();
+        assert.strictEqual(overview, false, 'no power polling behind settings');
+    }
     const choose = (label) => {
         const index = sheet.rows().findIndex((r) => r.label === label);
         assert(index >= 0, 'missing setting ' + label);
@@ -180,7 +186,18 @@ async function start(name) {
     assert.strictEqual(display.tabInfo.sel, 0);
     v.readT = now - 90000;
     await render();
-    assert.strictEqual(display.tabInfo.badges[0].text, 'Daten veraltet');
+    if (name === 'coach') {
+        assert.strictEqual(display.tabInfo.badges[0].text, 'Akkuenergie fehlt');
+        assert(has('20,0') && !has('274 km') && !has('40,0 kWh'), 'live consumption without stale range or energy');
+        v.kw = null;
+        await render();
+        assert.strictEqual(display.tabInfo.badges[0].text, 'Daten veraltet');
+        v.link = false;
+        await render();
+        assert.strictEqual(display.tabInfo.badges[0].text, 'Keine Diagnose');
+        assert(!has('274 km') && has('Keine Messung'));
+        v.link = true; v.kw = 16;
+    } else assert.strictEqual(display.tabInfo.badges[0].text, 'Daten veraltet');
     v.demo = true;
     await render();
     assert.strictEqual(display.tabInfo.badges[0].text, 'DEMO-DATEN');
@@ -282,19 +299,43 @@ async function start(name) {
         await button('BTN_ACT');
         assert(has('1–6 von 300'));
     } else {
+        assert.strictEqual(overview, true);
+        assert(has('Live-Verbrauch') && has('20,0') && has('Letzte 5 km') && has('14,6'));
+        const range = '274 km';
+        assert(has(range));
+        v.kw = -8;
+        await render(); check();
+        assert(has('-10,0') && has('Rekuperation') && has(range), 'braking leaves the range estimate alone');
+        v.speed = 0;
+        await render(); check();
+        assert(has('Live-Leistung') && has('kW') && has('Im Stand') && !has('Rekuperation'));
+        v.speed = null;
+        await render();
+        assert(has('Tempo fehlt') && has('-8,0'));
+        v.speed = 80; v.kw = null;
+        await render(); check();
+        assert(has('Keine Messung') && has('14,6') && !has('-8,0'));
+        v.kw = 16;
         await target('window-10');
         assert.strictEqual(settings.get('window'), 10);
+        assert(has('Seit Start') && has('15,5') && has('20,0'));
         await button('BTN_ACT');
         assert.strictEqual(settings.get('window'), 2);
+        assert(has('Letzte 2 km') && has('1,5') && has('20,0'));
         settings.set('distUnit', 'mi');
         settings.set('tempUnit', 'f');
         assert.strictEqual(settings.display('window'), '1,2 mi');
+        await render(); check();
+        assert(has('3,11') && has('mi/kWh'));
         await tab(1); assert(has('Verbrauch nach Tempo (mph)'));
+        assert.strictEqual(overview, false);
         await tab(2); assert(has('Außentemperatur (°F)'));
+        v.speed = 0; v.kw = 1.2;
         v.r.trips.open = null;
         await tab(0);
         check();
         assert(has('Letzte Fahrt') && !has('Reichweite ca.'));
+        assert.strictEqual(display.tabInfo.badges[0].text, 'Live 1,2 kW');
         await target('drives');
         assert(has('1–6 von 17'));
         v.st.trips = [];

@@ -8,6 +8,7 @@
  */
 const assert = require('assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
@@ -26,6 +27,8 @@ const L = (m) => require(path.join(STAGE, m));
 let n = 0, failed = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
+const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'i4ev-'));
+const until = async (fn, ms) => { const end = Date.now() + (ms || 5000); while (Date.now() < end) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 25)); } return false; };
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, (what || '') + ' ' + a + ' not within ' + tol + ' of ' + b);
 
 /* ---------------- ev_model ---------------- */
@@ -142,6 +145,21 @@ test('regen: a stop gives back what the battery took, against the energy the car
 });
 
 /* ---------------- ev_coach ---------------- */
+test('coach: live pack power at speed, when coasting, braking and stopped', () => {
+    const { liveConsumption } = L('ev_coach');
+    const metric = (kw, speed) => liveConsumption(kw, speed, 'km');
+    assert.deepStrictEqual(metric(16, 80), { value: 20, unit: 'kWh/100 km' });
+    assert.deepStrictEqual(metric(-8, 80), { value: -10, unit: 'kWh/100 km' });
+    assert.strictEqual(metric(0, 80).value, 0);
+    assert.strictEqual(metric(2, 5).value, 40);
+    [0, 4.99, null, NaN].forEach((v) => assert.deepStrictEqual(metric(1.2, v), { value: 1.2, unit: 'kW' }));
+    [null, Infinity, NaN].forEach((kw) => assert.strictEqual(metric(kw, 60).value, null));
+    const miles = liveConsumption(16, 80, 'mi');
+    assert.strictEqual(miles.unit, 'mi/kWh');
+    near(miles.value, 3.106855, 1e-6);
+    [-8, 0].forEach((kw) => assert.deepStrictEqual(liveConsumption(kw, 80, 'mi'), { value: kw, unit: 'kW' }));
+});
+
 test('coach: slices by speed band, the usual, the last km', () => {
     const { Coach, lastKm } = L('ev_coach');
     const c = new Coach({});
@@ -217,6 +235,79 @@ function fakeSignals(table) {
 }
 const be = (v, n) => { const out = []; let x = v < 0 ? v + Math.pow(2, 8 * n) : v; for (let i = 0; i < n; i++) { out.unshift(x & 0xFF); x = Math.floor(x / 256); } return out; };
 const quiet = { info() {}, warn() {}, error() {} };
+
+test('coach: power on the overview only, separate from the trip recorder', async () => {
+    // Load the app's actual background function without the head unit SDK.
+    const app = path.join(ROOT, 'apps', 'i4ev_coach'), mgu = path.join(STAGE, 'kit', 'mgu.js');
+    const spec = require(path.join(app, 'app.json')), values = {};
+    spec.settings.forEach((s) => { values[s.key] = s.default; });
+    values.demo = 'off';
+    let impl, speed, change, offset = 0;
+    const settings = { get: (k) => values[k], onChange: (fn) => { change = fn; } };
+    fs.copyFileSync(path.join(app, 'main.js'), path.join(STAGE, 'coach-main.js'));
+    require.cache[mgu] = { loaded: true, exports: { run: (x) => { impl = x; } } };
+    try { L('coach-main'); } finally { delete require.cache[mgu]; }
+    const table = { '7:E54D': be(40000, 2), '7:E561': be(-4000, 4), '7:E5C7': be(9000, 2).concat(be(13070, 2)) };
+    const signals = fakeSignals(table);
+    signals.watch = async (iface, inst, h) => {
+        if (h.statusCarSpeed2) speed = (kmh) => h.statusCarSpeed2({ speedVehicleCentreOfGravity: kmh * 64 });
+        return {};
+    };
+    const realNow = Date.now, dataDir = tmpDir();
+    const eng = impl.background({ settings, spec, signals, dataDir, log: quiet });
+    Date.now = () => realNow() + offset;
+    try {
+        eng.drawn(true); speed(80);
+        assert(await until(() => eng.view().kw === 16), '400 V and 40 A out');
+        assert.strictEqual(eng.view().e, 40);
+        const first = eng.view().readT;
+        speed(40);
+        assert.strictEqual(eng.view().speed, 80, 'sample keeps its matching speed');
+        table['7:E561'] = be(2000, 4);
+        offset += 1000;
+        eng.setVisible(true);
+        assert(await until(() => eng.view().kw === -8), 'regenerative braking');
+        assert.strictEqual(eng.view().speed, 40);
+        assert.strictEqual(eng.view().readT, first, 'no extra energy sample');
+        offset += 3100;
+        assert.strictEqual(eng.view().kw, null, 'expired reading');
+        eng.drawn(true);
+        assert(await until(() => eng.view().kw === -8));
+        assert.strictEqual(eng.view().speed, null, 'stale speed cannot produce consumption');
+        const lastAmp = eng.hv.last.amp;
+        eng.drawn(false);
+        assert.strictEqual(eng.view().kw, null);
+        offset += 10000;
+        eng.setVisible(true);
+        assert(await until(() => eng.view().r.slices.length === 1), 'trip recording on other pages');
+        assert.strictEqual(eng.hv.last.amp, lastAmp, 'no power read on another page');
+        eng.setVisible(false);
+        values.sample = 5; change('sample');
+        assert(await until(() => eng.view().r.slices.length === 2), 'trip recording in the background');
+        assert.strictEqual(eng.hv.last.amp, lastAmp, 'no power read in the background');
+        values.signMode = 'reversed'; change('signMode');
+        eng.drawn(true); speed(60);
+        assert(await until(() => eng.view().kw === 8), 'resume with manually configured sign');
+        delete table['7:E54D'];
+        offset += 6500;
+        eng.drawn(true); speed(60);
+        assert(await until(() => eng.hv.fails.volt), 'missing voltage');
+        assert.strictEqual(eng.view().kw, null, 'old voltage is not live power');
+        table['7:E54D'] = be(40000, 2);
+        offset += 1000;
+        eng.setVisible(true);
+        assert(await until(() => eng.view().kw === 8), 'recover without reopening the app');
+        delete table['7:E561'];
+        offset += 1000;
+        eng.setVisible(true);
+        assert(await until(() => eng.hv.fails.amp));
+        assert.strictEqual(eng.view().kw, null, 'failed current read clears the display');
+    } finally {
+        eng.stop();
+        Date.now = realNow;
+        fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+});
 
 test('hv: power from the battery unit (fifth generation: E54D x E561), sign and fallbacks', async () => {
     const { Hv } = L('ev_hv');
@@ -331,9 +422,6 @@ test('ui: what the battery does now, and how fresh the values are', () => {
 });
 
 /* ---------------- live on the iPhone: ev_live, ev_livedoc ---------------- */
-const os = require('os');
-const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'i4live-'));
-const until = async (fn, ms) => { const end = Date.now() + (ms || 5000); while (Date.now() < end) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 25)); } return false; };
 
 test('live: pairing link, derived tokens, sealed documents bound to channel and slot', () => {
     const { Pairing, sha256hex } = L('ev_live');

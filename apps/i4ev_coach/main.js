@@ -5,12 +5,12 @@
  *   - consumption from the battery's own energy (lib/ev_hv.js: E5C7 stored kWh, else charge level x usable kWh)
  *     read every 10 s while driving, against the distance from the speed signal: net, so recuperation is in it,
  *     and so are the climate and everything else the battery feeds - what the range really depends on.
- *   - now: the last few km against what the car usually takes at the same speeds (lib/ev_coach.js: learned from
- *     every drive by speed band), the range left at that rate.
+ *   - now: live consumption from pack power and speed, alongside the last few km against what the car usually
+ *     takes at the same speeds (lib/ev_coach.js: learned from every drive by speed band), the range at that rate.
  *   - what changes it: consumption per speed band, outside temperature band, driving mode, climate on or off.
  *   - drives: each with its consumption and how it compares with the usual at its speeds.
  *
- * Read by itself while the car is driven (app.json autostart), nothing while it stands parked or is locked and left.
+ * Read by itself while the car is driven (app.json autostart). Only read power while the overview is showing.
  */
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
@@ -18,7 +18,7 @@ const { Hv } = require('./ev_hv');
 const { watchCar, MODE_LABEL } = require('./ev_signals');
 const C = require('./ev_core');
 const { TripClock } = require('./ev_trip');
-const { Coach, lastKm, SPEED_EDGES, TEMP_EDGES, MIN_KM, MIN_V, CHUNK_KM, CHUNK_H } = require('./ev_coach');
+const { Coach, lastKm, liveConsumption, SPEED_EDGES, TEMP_EDGES, MIN_KM, MIN_V, CHUNK_KM, CHUNK_H } = require('./ev_coach');
 const { DemoDrive } = require('./ev_demo');
 const { BATTERIES } = require('./ev_model');
 const U = require('./ev_ui');
@@ -26,6 +26,7 @@ const U = require('./ev_ui');
 const { isNum } = C;
 const W = 1600, H = 520;
 const MAX_SLICES = 720;          // the drive going on (about 2 hours of 10 s readings)
+const POWER_MS = 1000, VOLT_MS = 3000, FRESH_MS = 3000;
 const NAMES = { coach: 'Jetzt', speed: 'Tempo', cond: 'Bedingungen', trips: 'Fahrten', diag: 'Diagnose' };
 
 function recorder(st, opts) {
@@ -74,28 +75,57 @@ function recorder(st, opts) {
 
 function engine(env) {
     const { log, settings, spec } = env;
-    const fresh = () => ({ trips: [], open: null, bins: null, pick: {} });
+    const fresh = () => ({ trips: [], open: null, bins: null, pick: {}, sign: null });
     const store = new C.Store(env.dataDir, 'coach.json', fresh(), log);
     const st = store.data;
     const hv = new Hv(env.signals, log, spec.config && spec.config.hv);
     hv.usePick(st.pick);
+    hv.applySign(settings.get('signMode'), st.sign);
     let rec = null;
     const live = watchCar(env.signals, log, ['speed', 'env', 'cond', 'fes', 'climate'], { onSpeed: (v) => { if (rec && !demoOn()) rec.speed(Date.now(), v); } });
     rec = recorder(st, {
         ambient: () => live.ambient,
         onClose: (s) => { log.info('drive ' + G.fmt(s.km, 1) + ' km, ' + G.fmt(s.cons, 1) + ' kWh/100 km'); st.pick = hv.pick; store.save(true); },
     });
-    const now = { e: null, cap: null, t: 0 };
+    const now = { e: null, cap: null, t: 0, power: null };
     let visible = false, drawnT = 0, stopped = false, wake = null;
+    let overview = false, nextPower = 0, nextEnergy = 0;
     // the screen is up: the kit says so, or it was drawn just now (whoever looks at it is in the car: read, left or not)
     const shown = () => visible || Date.now() - drawnT < 5000;
+    const wantsPower = () => overview && Date.now() - drawnT < FRESH_MS;
+    const capacity = () => now.cap || BATTERIES[settings.get('battery')].usable;
+    settings.onChange((k) => {
+        if (k === 'signMode') hv.applySign(settings.get('signMode'), st.sign);
+        if (k === 'sample' || k === 'demo') nextEnergy = 0;
+        if (k === 'signMode' || k === 'demo') now.power = null;
+        if (wake && (k === 'demo' || k === 'sample' || k === 'signMode')) wake();
+    });
 
     /** kWh in the battery now: its own figure, else the charge level x usable kWh. */
     async function energy() {
         const g = await hv.group('energy');
         if (g && isNum(g.stored)) { if (isNum(g.cap)) now.cap = g.cap; return g.stored; }
         const soc = await hv.value('soc');
-        return soc === null ? null : soc / 100 * (now.cap || BATTERIES[settings.get('battery')].usable);
+        return soc === null ? null : soc / 100 * capacity();
+    }
+
+    /** Pair current and speed once per reading. Never divide old power by a newer speed. */
+    async function readPower() {
+        const p = await hv.power(true, VOLT_MS);
+        if (!p || !wantsPower() || demoOn() || p.t - hv.last.amp.t >= FRESH_MS || p.t - hv.volt.t >= 2 * VOLT_MS) {
+            now.power = null;
+            return;
+        }
+        const speed = p.t - live.speedT < FRESH_MS ? live.speed : null;
+        let sign = isNum(speed) ? hv.learnSign(p, speed) : null;
+        if (!hv.signFixed) {
+            // Reuse the recorder's energy snapshots for the trend, without polling SOC again.
+            if (!now.power || p.t - now.power.t >= FRESH_MS) hv.trendW = null;
+            const cap = capacity(), soc = p.t - now.t < POWER_MS && isNum(now.e) ? now.e / cap * 100 : null;
+            sign = hv.learnTrend(p, soc, cap, p.t);
+        }
+        if (sign) { st.sign = sign; store.save(true); }
+        now.power = { kw: p.kw, speed, speedT: live.speedT, t: hv.last.amp.t, voltT: hv.volt.t };
     }
     const sleep = (ms) => new Promise((res) => { const tm = setTimeout(() => { wake = null; res(); }, ms); wake = () => { clearTimeout(tm); wake = null; res(); }; });
     async function loop() {
@@ -107,13 +137,21 @@ function engine(env) {
                 rec.check(t0);
                 if (demoOn()) { demoTick(); wait = 500; }
                 else if (hv.available && (shown() || (!live.left() && (rec.trips.open || live.driving())))) {
-                    const e = await energy();
-                    if (isNum(e)) { now.e = e; now.t = Date.now(); rec.energy(now.t, e, { amb: live.ambient, mode: live.mode, climate: live.climate }); }
-                    if (rec.trips.open) store.save(false, 120000);
-                    wait = (settings.get('sample') || 10) * 1000 - (Date.now() - t0);
+                    // Serial requests, independent deadlines. Page changes never add trip samples.
+                    if (t0 >= nextEnergy) {
+                        nextEnergy = t0 + (settings.get('sample') || 10) * 1000;
+                        const e = await energy();
+                        if (isNum(e)) { now.e = e; now.t = Date.now(); rec.energy(now.t, e, { amb: live.ambient, mode: live.mode, climate: live.climate }); }
+                        if (rec.trips.open) store.save(false, 120000);
+                    }
+                    if (!stopped && !demoOn() && wantsPower() && Date.now() >= nextPower) {
+                        nextPower = Date.now() + POWER_MS;
+                        await readPower();
+                    }
+                    wait = (wantsPower() ? Math.min(nextPower, nextEnergy) : nextEnergy) - Date.now();
                 }
             } catch (e) { log.warn('read: ' + (e && e.message || e)); }
-            await sleep(Math.max(200, wait));
+            if (!stopped) await sleep(Math.max(200, wait));
         }
     }
 
@@ -154,20 +192,33 @@ function engine(env) {
         const s = demo.d.step(0.5);
         demo.r.speed(t, s.speed);
         if (t - demo.lastE >= 10000) { demo.lastE = t; demo.r.energy(t, demo.d.stored, { amb: 8, mode: s.mode, climate: true }); }
-        demo.now = { e: demo.d.stored, speed: s.speed, mode: s.mode };
+        demo.now = { e: demo.d.stored, speed: s.speed, kw: s.kw, mode: s.mode };
     }
 
     loop();
     return {
         ok: true, hv, live,
-        setVisible(v) { visible = v; if (v && wake) wake(); },
-        /** A frame was drawn: the screen is up (also when the kit has not said so); after a pause, read now. */
-        drawn() { const was = shown(); drawnT = Date.now(); if (!was && wake) wake(); },
-        view() {
-            if (demoOn()) { if (!demo) demoTick(); return { demo: true, st: demo.st, r: demo.r, e: demo.now.e, amb: 8, mode: demo.now.mode, link: true }; }
-            return { demo: false, st, r: rec, e: now.e, amb: live.ambient, mode: live.mode, link: hv.available, readT: hv.lastOk };
+        setVisible(v) {
+            visible = v;
+            if (!v) { overview = false; drawnT = 0; now.power = null; }
+            if (v && wake) wake();
         },
-        stop() { stopped = true; if (wake) wake(); },
+        /** A frame was drawn: the screen is up (also when the kit has not said so); after a pause, read now. */
+        drawn(onOverview) {
+            const resume = !shown() || (onOverview && !wantsPower());
+            drawnT = Date.now();
+            overview = onOverview;
+            if (!overview) now.power = null;
+            if (resume && wake) wake();
+        },
+        view() {
+            if (demoOn()) { if (!demo) demoTick(); return Object.assign({ demo: true, st: demo.st, r: demo.r, amb: 8, link: true }, demo.now); }
+            const t = Date.now(), p = now.power;
+            const freshPower = hv.available && p && t - p.t < FRESH_MS && t - p.voltT < 2 * VOLT_MS;
+            return { demo: false, st, r: rec, e: now.e, amb: live.ambient, mode: live.mode, link: hv.available, readT: now.t,
+                kw: freshPower ? p.kw : null, speed: freshPower && t - p.speedT < FRESH_MS ? p.speed : null };
+        },
+        stop() { stopped = true; if (wake) wake(); if (store.dirty) store.flush(); },
     };
 }
 
@@ -259,30 +310,46 @@ function startUi(ctx, eng) {
         else U.note(cv, t, q.x, q.y + 50, q.w, q.h - 50, 'Noch kein Verbrauchsvergleich\nAlle Messwerte findest du unter "Fahrten".');
     }
 
+    function liveDial(cv, t, p, v) {
+        const live = liveConsumption(v.kw, v.speed, unit());
+        const power = live.unit === 'kW', miles = live.unit === 'mi/kWh';
+        const speed = U.num(D(v.speed), 0, speedUnit());
+        let detail = power ? speed : U.num(v.kw, 1, 'kW') + '  ·  ' + speed;
+        if (!isNum(v.kw)) detail = 'Keine Messung';
+        else if (!isNum(v.speed)) detail = 'Tempo fehlt';
+        else if (v.speed < 0.5) detail = 'Im Stand';
+        else if (v.speed >= MIN_V && v.kw < 0) detail = 'Rekuperation';
+        const scale = power ? 20 : miles ? 8 : 50;
+        return U.dial(cv, t, p, {
+            min: miles ? 0 : -scale, max: scale, origin: 0, mark: 0,
+            value: live.value, text: F(live.value, miles ? 2 : 1), unit: live.unit,
+            label: power ? 'Live-Leistung' : 'Live-Verbrauch', detail, color: v.kw < 0 ? U.GO : t.link,
+        });
+    }
+
     function drawCoach(cv, t, v) {
         if (!v.r.trips.open && v.st.trips.length) return drawParked(cv, t, v.st.trips);
         const r = v.r, o = r.trips.open, win = settings.get('window') || 5, slices = o ? r.slices : [];
         const w = lastKm(slices, win), cons = w.km >= 1 ? w.kwh / w.km * 100 : null;
         const cmp = isNum(cons) ? r.coach.compare(w.slices) : null;
         const vs = cmp && cmp.exp > 0 ? cmp.own / cmp.exp - 1 : null;
-        const usual = cmp ? cmp.exp / w.km * 100 : null, mark = CO(usual);
+        const usual = cmp ? cmp.exp / w.km * 100 : null;
         const avg = o && o.km > 0.5 ? o.kwh / o.km * 100 : null;
         const range = isNum(v.e) && isNum(cons) && cons > 1 ? v.e / cons * 100 : null;
         const pc = U.cols(cv, [[770, 2], [758, 3]]);
         const p = U.panel(cv, t, pc[0], 'Verbrauch', 395);
         windows(cv, t, p, win);
-        const val = CO(cons);
-        const side = U.dial(cv, t, p, {
-            min: Math.min(0, val || 0, mark || 0), max: Math.max(mi() ? 6 : 40, val || 0, mark || 0), origin: 0,
-            value: val, text: fmtC(cons), unit: cU(), label: w.km >= 1 && w.km < win ? 'Seit Start' : 'Letzte ' + dist(win, mi() ? 1 : 0), mark,
-            color: !isNum(vs) || Math.abs(vs) < 0.03 ? t.link : vsColor(t, vs),
-            detail: isNum(mark) ? 'Üblich ' + fmtC(usual) : 'Vergleich ab ' + dist(MIN_KM, mi() ? 1 : 0),
-        });
+        const side = liveDial(cv, t, p, v);
         const x = side.x, y = p.y, width = side.w;
         const status = !o ? 'Keine laufende Fahrt' : !isNum(cons) ? 'Ab ' + dist(1, mi() ? 1 : 0) + ' verfügbar' : cons < 0 ? 'Energie gewonnen' : null;
-        comparison(cv, t, p, side, vs, status);
-        U.text(cv, 'Reichweite ca.', x, y + 202, width, 26, t.dim);
-        U.big(cv, t, x, y + 294, width, F(D(range), 0), unit(), 97);
+        const label = w.km >= 1 && w.km < win ? 'Seit Start' : 'Letzte ' + dist(win, mi() ? 1 : 0);
+        U.text(cv, label, x, y + 107, width * 0.53, 26, t.dim, U.bold);
+        if (isNum(usual)) U.text(cv, 'Üblich ' + fmtC(usual), x + width, y + 107, width * 0.45, 24, t.dim, U.right);
+        U.big(cv, t, x, y + 180, width, fmtC(cons), cU(), 76);
+        U.text(cv, status || vsText(vs), x, y + 223, width, 29, vsColor(t, vs), U.bold);
+        cv.fillRect(x, y + 246, width, 1.5, U.withAlpha(t.tick, 0.55));
+        U.text(cv, 'Reichweite ca.', x, y + 301, width * 0.5, 26, t.dim);
+        U.text(cv, dist(range, 0), x + width, y + 305, width * 0.48, 47, isNum(range) ? t.text : t.dim, U.boldRight);
         U.stats(cv, t, p, [['Diese Fahrt', dist(o && o.km, 1)], ['Schnitt (' + cU() + ')', fmtC(avg)], ['Energie netto', U.num(o && o.kwh, 2, 'kWh')], ['Im Akku', U.num(v.e, 1, 'kWh')]]);
 
         const q = U.panel(cv, t, pc[1], 'Fahrtverlauf (' + cU() + ')', 260);
@@ -402,18 +469,25 @@ function startUi(ctx, eng) {
     }
 
     function render() {
-        if (eng.drawn) eng.drawn();
-        const t = U.theme(ctx.theme()), cv = ctx.canvas(W, H).clear(t.bg), v = eng.view(), p = pg.page();
-        if (p === 'coach') drawCoach(cv, t, v);
+        const p = pg.page();
+        if (eng.drawn) eng.drawn(p === 'coach' && !ctx.display.sheet);
+        const t = U.theme(ctx.theme()), cv = ctx.canvas(W, H).clear(t.bg), v = eng.view();
+        const interval = settings.get('sample'), fresh = U.fresh(v, Date.now(), interval);
+        // A current reading can still be valid while the energy DID and its SOC fallback are missing.
+        const staleEnergy = p === 'coach' && !v.demo && (!v.link || (fresh && fresh[1]));
+        if (p === 'coach') drawCoach(cv, t, staleEnergy ? Object.assign({}, v, { e: null }) : v);
         else if (p === 'speed') drawSpeed(cv, t, v);
         else if (p === 'cond') drawCond(cv, t, v);
         else if (p === 'trips') drawTrips(cv, t, v);
         else {
-            const fresh = U.fresh(v, Date.now(), settings.get('sample'));
             U.diagPage(cv, t, pg, eng.hv, eng.live, [['Energie jetzt', U.num(v.e, 2, 'kWh')], ['Tempo', U.num(D(eng.live.speed), 1, speedUnit())],
                 ['Fahrmodus', eng.live.modeRaw], ['Klima', eng.live.climate], ['Fahrzeugzustand', eng.live.cond], ['Zuletzt gelesen', fresh ? fresh[0] : '--']]);
         }
-        pg.header(cv, t, U.badges(v, v.r.trips.open && { text: 'Fahrt', color: t.link }, settings.get('sample')));
+        const parked = p === 'coach' && v.st.trips.length && isNum(v.kw);
+        const status = v.r.trips.open ? { text: 'Fahrt', color: t.link }
+            : parked && { text: 'Live ' + U.num(v.kw, 1, 'kW'), color: t.link };
+        const badges = staleEnergy && v.link && isNum(v.kw) ? [{ text: 'Akkuenergie fehlt', color: 'warn' }, status] : U.badges(v, status, interval);
+        pg.header(cv, t, badges);
         return ui.image('MAIN_GFX', cv);
     }
     ctx.loop('MAIN', 2, render);
