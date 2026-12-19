@@ -11,14 +11,37 @@ andere BMW mit eDrive der 5. Generation (iX3, iX). Installiert werden sie über 
 | **Rekuperation** | Zeigt die zurückgewonnene Energie pro Fahrt und insgesamt, ihren Anteil am Verbrauch und die gewonnene Reichweite. Für jede Bremsung: wie viel der Bewegungsenergie zurück in den Akku ging, je nach Bremsstärke. |
 | **Effizienz-Coach** | Zeigt den echten Verbrauch aus der Energie des Akkus, verglichen mit dem, was dein Auto bei gleichem Tempo sonst braucht. Dazu Verbrauch nach Tempo, Außentemperatur, Fahrmodus und Klima, sowie die Reichweite beim aktuellen Fahrstil. |
 
-> **Hinweis:** Inoffizielles Hobbyprojekt, nicht von BMW. Benutzung auf eigenes Risiko; die Apps sind für den
-> Blick im Stand oder vom Beifahrer gedacht. Sie **lesen nur** (UDS `0x22 ReadDataByIdentifier`) und schreiben
-> nichts ins Auto.
+> Inoffizielles Hobbyprojekt ohne Verbindung zu BMW. Bitte die Apps nur im Stand oder als Beifahrer bedienen.
+> Sie **lesen nur** (UDS `0x22 ReadDataByIdentifier`) und schreiben nichts ins Auto. Die Nutzung erfolgt auf eigenes Risiko.
+
+## Bedienung im i4
+
+Im Vollbild mit Touch-Unterstützung öffnet ein Tipp auf die obere Leiste die gewünschte Seite.
+Unter **Jetzt** stehen die wichtigsten Werte links, Verlauf oder Vergleich rechts. Der weiße Punkt
+im Bogen zeigt den Messwert. Der Strich markiert je nach App Ladeziel, Temperaturgrenze,
+Nullpunkt oder den üblichen Verbrauch.
+
+| Aufgabe | So geht es |
+|---|---|
+| Eine Ladung vergleichen | In **Ladungen** auf eine Zeile tippen. Unter **Kurve** mit **Neuere** und **Ältere** wechseln oder **Als Referenz** wählen. **Referenz lösen** schaltet zurück zum automatischen Vergleich. |
+| Den Ladestopp planen | In **Vorkonditionierung** unter **Planen** die erwartete Leistung und Dauer bei Ankunft prüfen. Ladeziel und Schnelllader stehen unter **Einstellungen**. Die App schaltet die Heizung nicht ein. |
+| Bremsungen ansehen | In **Rekuperation** auf **Alle anzeigen** tippen. **Bremsstärke** vergleicht den geschätzten Anteil der Bremsenergie, der in den Akku zurückfloss. |
+| Verbrauch vergleichen | Im **Effizienz-Coach** oben 2, 5 oder 10 km wählen. Nach Fahrtende zeigt **Jetzt** die letzte Fahrt und bis zu vier frühere Fahrten. |
+| Ältere Werte finden | In einer Liste nach oben wischen oder **Ältere** antippen. Der Zähler zeigt den sichtbaren Abschnitt. Auch die Diagnoseseite lässt sich durchblättern. |
+
+Wenn der Store-Renderer die Controller-Eingaben weiterreicht, wechselt Drehen den Fokus und
+Drücken bestätigt die Auswahl. Ohne Touch-Unterstützung bleiben die HMI-Tasten für Seitenwechsel,
+Einstellungen und die jeweils verfügbaren Aktionen erhalten.
+
+Unter **Einstellungen → Anzeige und Einheiten** stehen Farbschema und Einheiten. Neue Installationen
+starten mit **eDrive Blau**. Eine gespeicherte Farbauswahl bleibt erhalten. **DEMO-DATEN** kennzeichnet
+simulierte Werte. Wer ausschließlich Fahrzeugdaten sehen möchte, wählt unter **Diagnose und Demo →
+Demodaten** die Option **Nie**. Ein Doppelstrich steht für einen fehlenden oder nicht berechenbaren Wert.
 
 ## Stand
 
-- **Im Auto:** Die Apps laufen auf einem i4 mit iDrive 8 (über den Store gebaut und installiert). Ob jeder Wert
-  stimmt, ist noch offen.
+- Frühere Versionen liefen auf einem i4 mit iDrive 8. Die überarbeitete Oberfläche (Ladekurve 0.5.0,
+  übrige Apps 0.4.0) wurde im Simulator geprüft. Der Test dieser Versionen auf der Headunit steht aus.
 - **Die DIDs** des Batteriesteuergeräts (SME, `0x07`) stammen aus Mitschnitten bei [OBDb](https://github.com/OBDb),
   inzwischen auch vom i4 ([BMW-i4](https://github.com/OBDb/BMW-i4)):
   - Ladestand `E5CE`, Spannung `E54D`, Strom `E561`, Energie `E5C7`, Zelltemperaturen `DDC0`, Zellspannungen
@@ -31,12 +54,13 @@ andere BMW mit eDrive der 5. Generation (iX3, iX). Installiert werden sie über 
   - die Ladekurve gegen ein simuliertes i4 (`node tools/sim_charge.js`): das Auto meldet „abgestellt“, obwohl jemand
     drin sitzt; AC-Laden mit andersherum gezähltem Strom; DC mit über 327 A;
   - 6 Tests des Relays in `node relay/test/run.mjs`;
-  - die Vorschau aller Seiten mit Demo-Daten und ohne Daten (`tools/preview.sh`), auch auf dem ganzen Bildschirm von iDrive 8 und iDrive 7 (`tools/screens.sh`);
+  - Bedienung mit simulierten Touch-, Dreh- und HMI-Eingaben, Wechsel zwischen Seiten, Einstellungen und lange Listen (`node test/ui.js`),
+  - die Vorschau mit und ohne Demodaten als PNG (`tools/preview.sh`) und auf den simulierten Displays von iDrive 8 und iDrive 7 (`tools/screens.sh`),
   - eine Prüfung auf Syntax, die die Headunit (Node 8.16) nicht kennt (`tools/check_node8.sh`).
 
 **Sind die Werte live?** Auf der Seite **Jetzt** der Ladekurve steht oben rechts, wann die App zuletzt gelesen hat
 („gelesen vor 2 s“); bei offener Seite liest sie alle paar Sekunden. Steht dort gelb „seit … keine Werte“, antwortet
-das Batteriesteuergerät nicht. Dann in den Einstellungen die **Diagnoseseite** einschalten. Sie zeigt jede
+das Batteriesteuergerät nicht. Dann unter **Einstellungen → Diagnose und Demo** die **Diagnoseseite** einschalten. Sie zeigt jede
 UDS-Antwort mit Rohbytes, Wert oder Fehler, dazu den Fahrzeugzustand und wann zuletzt gelesen wurde. Wenn ein Wert
 fehlt oder unplausibel ist, lassen sich DIDs und Skalierung pro App in `apps/<id>/app.json` unter `config.hv`
 anpassen (Vorlage und alle Kandidaten: `lib/ev_hv.js`, `DEFAULTS`).
@@ -71,7 +95,7 @@ langsamer (PNG, etwa 2 Bilder/s).
 - **Bus-Ruhe:** Ist das Auto abgeschlossen und verlassen (Fahrzeugzustand ≤ 3), lesen die Apps nicht, damit es einschlafen kann.
   - Ausnahme 1: eine laufende Ladung.
   - Ausnahme 2: die ersten 10 Minuten nach dem Verlassen, falls erst danach eingesteckt wird.
-- **Hintergrund:** Die Apps starten mit dem Auto (`autostart`) und zeichnen auf, solange die Headunit an ist. Eine Ladung, die die Headunit verschläft, wird beim nächsten Start mit dem dann gültigen Ladestand abgeschlossen und als „partly“ markiert.
+- Die Apps starten mit dem Auto (`autostart`) und zeichnen auf, solange die Headunit an ist. Eine Ladung, die die Headunit verschläft, wird beim nächsten Start mit dem dann gültigen Ladestand abgeschlossen und als „unvollständig“ markiert.
 - **Daten** bleiben im Datenordner der App auf der Headunit. Ins Internet geht nur, was *Ladekurve* mit eingeschaltetem „Live“ sendet: verschlüsselt an dein eigenes Relay (Abschnitt unten). *Ladekurve* legt ihr gelerntes Ladeprofil zusätzlich unter `/tmp/i4ev-charge-grid.json` ab; *Vorkonditionierung* liest es dort.
 
 Die Ladekurve, mit der *Vorkonditionierung* und *Ladekurve* rechnen, ist eine typische veröffentlichte Kurve für den
@@ -110,27 +134,25 @@ Einrichten:
    Auto die Ladekurve im Store aktualisieren (Version 0.3.0 oder neuer).
 3. Im Auto ein Uplink verbinden (Store → Settings → Wi-Fi, oder LTE-Stick bzw. Handy per USB). Der Store zeigt dann
    `Online`.
-4. Ladekurve → Einstellungen → **Live auf iPhone und Apple Watch** einschalten.
+4. In der Ladekurve unter **Einstellungen → iPhone und Apple Watch** die Option **Live auf iPhone und Apple Watch** einschalten.
 5. iPhone- und Watch-App bauen und installieren: `ios/README.md` (Xcode, XcodeGen; ein kostenloser Apple-Account
    genügt).
-6. Auf der Seite **iPhone** der Ladekurve den QR-Code mit der Kamera-App scannen.
+6. Auf der Seite **iPhone** der Ladekurve **QR-Code anzeigen** antippen und den Code mit der iPhone-Kamera scannen.
+   Der Code enthält den Zugangsschlüssel. Er wird nach 60 Sekunden oder beim Verlassen der Seite ausgeblendet.
+   Die Kopplung bleibt bestehen. **Neu koppeln** ersetzt den Schlüssel nach einer zweiten Bestätigung innerhalb
+   von acht Sekunden. Zuvor gekoppelte Geräte benötigen dann den neuen Code.
 
 Ohne Auto ausprobieren: `node tools/live_demo.js <Relay-Adresse> --fast 10` sendet eine simulierte Ladung mit
 demselben Code wie die Headunit und zeigt den QR-Code im Terminal.
 
-![Ladekurve: die Seite iPhone mit dem Status der Verbindung und dem QR-Code zum Koppeln](docs/screenshots/charge-phone.png)
+![Einrichtung der Live-Anzeige auf iPhone und Apple Watch](docs/screenshots/charge-phone.png)
 
 ## Bildschirme (Vorschau mit Demo-Daten)
 
-Die Bilder zeigen die Apps auf **iDrive 8**: die ganze Fläche unter der Statusleiste, 2880 × 764 Pixel (hier
-verkleinert). Dort nutzen die Seiten die volle Breite, und die Liste der Ladungen bekommt zusätzlich die Spalte
-*Dauer*.
-
-- **iDrive 7** (1920 × 720): Die Seiten bleiben, wie sie waren.
-- **Ohne den Renderer des Stores** (PNG-Weg): Die Seite bleibt 1600 Pixel breit.
-- **Wie breit die Seiten werden,** rechnet das Kit aus der Fläche, die der Renderer im Auto meldet. Die Vorschau
-  nimmt dafür 2880 × 764 an.
-- **Die Einstellungen** (die Liste des Kits) stehen auf iDrive 8 weiter in der Mitte, so breit wie die Seite.
+Die Bilder zeigen die simulierte App-Fläche unter der Statusleiste von **iDrive 8** (2880 × 764 Pixel,
+hier verkleinert). Im Auto bestimmt der Renderer die tatsächliche Fläche. Auf dem breiten Display
+enthält die Ladungsliste zusätzlich die Zelltemperaturen. Auf iDrive 7 (1920 × 720) passt sich die
+Aufteilung an den verfügbaren Platz an. Ohne Renderer zeichnen die Apps eine 1600 × 520 Pixel große PNG.
 
 **Ladekurve**
 
@@ -147,6 +169,7 @@ verkleinert). Dort nutzen die Seiten die volle Breite, und die Liste der Ladunge
 **Rekuperation**
 
 ![Rekuperation: diese Fahrt, Leistung, zurückgewonnen, Anteil, Reichweite](docs/screenshots/regen-now.png)
+![Liste der Bremsungen mit Tempo, Dauer und zurückgewonnener Energie](docs/screenshots/regen-events.png)
 ![Rekuperation: Rückgewinnung nach Bremsstärke, jede Bremsung als Punkt](docs/screenshots/regen-braking.png)
 ![Rekuperation: Liste der Fahrten](docs/screenshots/regen-drives.png)
 
@@ -169,10 +192,14 @@ Voraussetzungen: Python 3, Node.js. Ein Auto ist dafür nicht nötig.
 
 ```sh
 node test/run.js            # Logiktests (lib/), inkl. UDS-Weg gegen ein simuliertes Steuergerät und Live-Weg
+node test/ui.js             # Vorschau bauen und Bedienung aller vier Apps auf iDrive 8 testen
+MGU_RENDERD_SCREEN=1920x720 node test/ui.js --built  # denselben Build auf iDrive 7 prüfen
 node tools/sim_charge.js    # die Ladekurve gegen ein simuliertes i4 (Zeit 20-fach): Auto "abgestellt", AC, DC
 node relay/test/run.mjs     # Tests des Relays
 tools/preview.sh            # baut alle Apps ohne SDK und speichert jede Seite als PNG in preview/<id>/
 tools/screens.sh            # dasselbe auf dem ganzen Bildschirm: preview/id8/<id>/ (2880 × 960) und preview/id7/<id>/
+DEMO=off tools/screens.sh   # Seiten ohne Fahrzeugverbindung und ohne Demodaten
+tools/screens.sh --docs     # Bilder im README erneuern (benötigt ImageMagick mit convert)
 node tools/live_demo.js <relay> --fast 10   # eine simulierte Ladung ans Relay, für iPhone und Watch
 tools/check_node8.sh        # Syntax, die Node 8.16 auf der Headunit nicht kennt
 node tools/make_icons.js    # die vier Kachel-Icons
@@ -184,7 +211,7 @@ node tools/make_icons.js    # die vier Kachel-Icons
 | `lib/` | gemeinsamer Code, beim Bau flach in jede App kopiert: Batterie lesen (`ev_hv`), Signale, Ladesitzungen, Fahrten, Bremsungen, Verbrauch, Lademodell, Demo; Live zum iPhone (`ev_live`: Uplink, DNS, HTTPS, Verschlüsselung; `ev_livedoc`: was gesendet wird; `ev_roots`: Stammzertifikate) |
 | `relay/` | das Relay für Live (Cloudflare Worker), Tests und ein lokaler Testserver; siehe `relay/README.md` |
 | `ios/` | die iPhone- und Watch-App „i4 Laden“ (SwiftUI, XcodeGen); siehe `ios/README.md` |
-| `kit/` | MGU App Kit aus [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT), übernommen mit einer Änderung für iDrive 8: `runtime/display.js` sagt den Apps, wie viel Platz neben der Seite ist (`cv.wide`); siehe `kit/README.md` |
+| `kit/` | MGU App Kit aus [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT) mit lokalen Anpassungen für Display, Diagramme und Einstellungen. Details in [kit/README.md](kit/README.md). |
 | `i18n/` | Deutsch: Katalog für die Texte des Kits (`de.json`) und die Schriftatlanten mit Umlauten (`fonts/de/`) |
 | `tools/build.py` | baut eine App als deutsches Paket: `lib/` hinein kopieren, dann der Bau des Kits mit den deutschen Atlanten und dem Katalog; `"internet": true` in `app.json` wird `mguInternet` im Paket. Der Store ruft das auf der Headunit auf (`mgu-repo.json`) |
 | `tools/screen.js` | zeigt eine gebaute App auf dem ganzen Bildschirm des Autos wie der Renderer: Kopfzeile, Leiste, Seite; `--screen 2880x960` für iDrive 8 (`tools/screens.sh` ruft es für jede App auf) |
