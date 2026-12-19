@@ -26,7 +26,7 @@ const G = require('./kit/gauges');
 const { Hv } = require('./ev_hv');
 const { watchCar } = require('./ev_signals');
 const C = require('./ev_core');
-const { ChargeTracker, between, span, reference } = require('./ev_charge');
+const { ChargeTracker, between, span, reference, DC_KW } = require('./ev_charge');
 const { DemoCharge, demoSessions } = require('./ev_demo');
 const M = require('./ev_model');
 const U = require('./ev_ui');
@@ -210,265 +210,279 @@ function engine(env) {
 function startUi(ctx, eng) {
     const { ui, settings } = ctx;
     const F = C.fmt;
-    let sel = 0;              // the charge shown on Curve and marked on Charges: 0 = the newest
-    let scroll = 0;
     const pages = () => ['live', 'curve', 'log', 'phone'].concat(settings.get('diagPage') ? ['diag'] : []);
-    let rekeyArmed = 0;           // iPhone page: "Neu koppeln" pressed once, waiting for the second press
-    const pg = U.pager(ctx, pages, NAMES, () => { labels(); return render(); });
-    const sessions = (v) => v.st.sessions.slice().reverse();          // newest first
+    const pg = U.pager(ctx, pages, NAMES, render);
     const tU = () => (settings.get('tempUnit') === 'f' ? '°F' : '°C');
     const T = (c) => C.temp(c, settings.get('tempUnit'));
-    const fmtT = (c) => (isNum(c) ? F(T(c), 0) + ' ' + tU() : '--');
-    const price = (s) => (s.kind === 'DC' ? settings.get('priceDc') : settings.get('priceAc'));
-    const cost = (s) => (isNum(s.kwh) && price(s) > 0 ? s.kwh * LOSS[s.kind] * price(s) : null);
-
-    let actText = '', pinText = '';
-    function labels() {
-        const p = pg.page(), v = eng.view(), list = sessions(v), s = list[sel];
-        const armed = Date.now() - rekeyArmed < 8000;
-        const a = p === 'phone' ? (armed ? 'Wirklich neu koppeln?' : 'Neu koppeln') : p === 'live' ? 'Letzte Ladung zeigen' : 'Nächste Ladung';
-        const b = p === 'phone' ? 'Jetzt senden' : s && v.st.pinned === s.id ? 'Referenz lösen' : 'Als Referenz merken';
-        if (a !== actText) { actText = a; ui.text('BTN_ACT', a); }
-        if (b !== pinText) { pinText = b; ui.text('BTN_PIN', b); }
-    }
-    ui.onClick('BTN_ACT', () => {
-        const n = sessions(eng.view()).length;
-        if (pg.page() === 'phone') {
-            // a new key and channel: the paired iPhone has to scan the new code
-            if (Date.now() - rekeyArmed < 8000) { rekeyArmed = 0; eng.liveRekey(); } else rekeyArmed = Date.now();
-            labels();
-            return render();
-        }
-        if (pg.page() === 'live') { sel = 0; return pg.turn(1); }
-        if (n) sel = (sel + 1) % n;
-        labels();
-        return render();
-    });
-    ui.onClick('BTN_PIN', () => {
-        if (pg.page() === 'phone') { eng.liveSend(); return render(); }
-        const s = sessions(eng.view())[sel];
-        if (s) eng.pin(s.id);
-        labels();
-        return render();
-    });
-    ctx.onScroll((dy) => {
-        if (pg.page() !== 'log') return false;
-        const n = sessions(eng.view()).length, before = sel;
-        sel = G.clamp(sel + (dy > 0 ? 1 : -1), 0, Math.max(0, n - 1));
-        return sel !== before;
-    });
-    if (ui.onVisible) ui.onVisible((name, on) => { if (name === 'MAIN') eng.setVisible(on); });
-    if (ui.isVisible && ui.isVisible('MAIN')) eng.setVisible(true);
-
-    /** kW over charge level of a session: [[soc, kw], ...]. */
-    const curvePts = (s) => (s && s.points ? s.points.filter((p) => isNum(p[1]) && isNum(p[2])).map((p) => [p[1], p[2]]) : []);
-    const expected = (cellT, v, cap) => {
-        const pts = [];
-        for (let q = 0; q <= 100; q += 2) pts.push([q, M.expectKw(q, cellT, { battery: settings.get('battery'), grid: v.st.grid, charger: cap })]);
-        return pts;
+    const fmtT = (c) => U.num(T(c), 0, tU());
+    const cost = (s) => {
+        const price = settings.get(s.kind === 'DC' ? 'priceDc' : 'priceAc');
+        return isNum(s.kwh) && price > 0 ? s.kwh * LOSS[s.kind] * price : null;
     };
-    const yMax = (list) => Math.max(100, Math.ceil(Math.max.apply(null, [0].concat(list.map((p) => p[1]))) / 50) * 50 + 20);
+    let selected = null, lastDemo = null;
+    let rekeyUntil = 0, codeUntil = 0, sendUntil = 0;
+    const hideCode = () => { rekeyUntil = 0; codeUntil = 0; };
+    if (ui.onVisible) ui.onVisible((name, on) => {
+        if (name === 'MAIN') { eng.setVisible(on); if (!on) hideCode(); }
+    });
+    if (ui.isVisible && ui.isVisible('MAIN')) eng.setVisible(true);
+    settings.onChange((k) => { if (k === 'live') hideCode(); });
 
-    function legend(cv, t, x, y, items) {
-        let xx = x;
-        items.forEach((it) => {
-            if (!it) return;
-            cv.fillRect(xx, y - 8, 26, it.dash ? 2 : 4, it.color);
-            xx += 34 + cv.text(it.text, xx + 34, y, 18, t.dim);
-            xx += 28;
-        });
+    // A charge can end while the list is open. Remember the id the user chose, not its index.
+    const show = (s) => { selected = s ? s.id : null; return pg.turn(1); };
+    const position = (list) => Math.max(0, list.findIndex((s) => s.id === selected));
+    const showLog = () => pg.turn(2);
+    const curvePts = (s) => ((s && s.points) || []).filter((p) => isNum(p[1]) && isNum(p[2])).map((p) => [p[1], p[2]]);
+    // Checking all saved curves for the best match can be expensive at 60 fps. A recording only
+    // changes the comparison when the range, type, history or pin changes.
+    let refKey, refValue;
+    function comparison(v, s) {
+        const list = v.st.sessions, last = list[list.length - 1];
+        const key = [v.demo, s.id, s.kind, s.soc0, s.soc1, last && last.id, list.length, v.st.pinned].join('|');
+        if (key !== refKey) { refValue = reference(list, s, v.st.pinned); refKey = key; }
+        return refValue;
+    }
+
+    /** Keep an 11 kW AC charge readable. Use the same remaining curve as the time estimate. */
+    function powerScale(pts) {
+        const peak = Math.max.apply(null, [1].concat(pts.map((p) => p[1])));
+        const step = G.niceStep(peak, 5);
+        return { yMin: 0, yMax: Math.ceil(peak * 1.04 / step) * step, yStep: step };
     }
 
     function drawLive(cv, t, v) {
-        const o = v.open, n = v.now || {}, list = sessions(v);
-        const pc = U.cols(cv, [[640, 1], [888, 3]]);
-        const r = G.panel(cv, t, pc[0].x, 44, pc[0].w, 468, 'Jetzt');
-        const target = Number(settings.get('target'));
-        const charging = !!o;
-        const state = !v.link ? ['NOCH KEINE DIAGNOSEVERBINDUNG', t.warn] : charging ? ['LÄDT  ' + (o.dc || o.peak > 11.5 ? 'DC' : 'AC'), U.GO] : ['LÄDT NICHT', t.dim];
-        U.tag(cv, t, r.x + 24, r.y + 92, state[0], state[1], 24);
-        // how fresh the values are: read every few seconds while this shows, so an old one means no answers
-        const fresh = U.fresh(v);
-        if (fresh) cv.text(fresh[0], r.x + r.w - 24, r.y + 92, 20, fresh[1] ? t.warn : t.dim, { align: 'right' });
+        const o = v.open, n = v.now || {}, list = v.st.sessions, last = list[list.length - 1];
+        const pc = U.cols(cv, [[740, 2], [788, 3]]);
+        const target = Number(settings.get('target')), fresh = U.fresh(v);
+        const kw = isNum(n.kwIn) && Date.now() - (n.t || 0) < 30000 ? n.kwIn : null;
+        const soc = isNum(n.soc) ? n.soc : o && o.soc1;
         const cT = isNum(v.cellT) ? v.cellT : n.temp && n.temp.min;
-        if (charging) {
-            // the power: a reading older than 30 s is no "now" (the corner says how old the values are)
-            const kwNow = isNum(n.kwIn) && Date.now() - (n.t || 0) < 30000 ? n.kwIn : null;
-            U.big(cv, t, r.x + 24, r.y + 236, isNum(kwNow) ? F(Math.max(0, kwNow), 0) : '--', 'kW', 150, t.text);
-            const el = o.t1 - o.t0;
-            const peak = o.peak || 0, socNow = isNum(n.soc) ? n.soc : o.soc1;
-            // the time left: the same forecast the iPhone gets (lib/ev_livedoc.js): DC along the expected curve scaled to
-            // how this charge goes now, no more than its peak so far (the station); AC at the power now
-            let eta = null;
-            if (isNum(socNow) && socNow < target && isNum(kwNow)) {
-                const fc = D.forecast(socNow, cT, Math.max(0, kwNow), { battery: settings.get('battery'), grid: v.st.grid, peak, ac: !(o.dc || o.peak > 11.5) });
-                eta = D.minutesTo(fc, target);
+        const cells = n.temp && isNum(n.temp.max) && isNum(cT) ? F(T(cT), 0) + '–' + fmtT(n.temp.max) : fmtT(cT);
+        const kind = o && (o.dc || o.peak > DC_KW ? 'DC' : 'AC');
+        const title = o ? kind + '-Ladung' : isNum(soc) ? 'Akku' : 'Ladestand';
+        const r = U.panel(cv, t, pc[0], title);
+        if (fresh) U.heading(cv, t, r, fresh[0], fresh[1] ? t.warn : t.dim);
+        else if (o) U.heading(cv, t, r, 'Seit ' + C.when(o.t0) + ' Uhr');
+        const side = U.dial(cv, t, r, { min: 0, max: 100, value: soc, text: F(soc, 1), unit: '%', label: 'Ladestand',
+            mark: target, color: o ? U.GO : t.link, detail: 'Ziel ' + target + ' %' });
+        const x = side.x, w = side.w, y = r.y;
+        let fc = null;
+        if (o) {
+            if (isNum(kw) && isNum(soc)) {
+                fc = D.forecast(soc, cT, kw, { battery: settings.get('battery'), grid: v.st.grid, peak: o.peak, ac: kind === 'AC' });
             }
-            const rows = [
-                ['Ladestand', F(socNow, 1) + ' %   von ' + F(o.soc0, 1) + ' %'],
-                ['Geladen', F(o.kwh, 1) + ' kWh   ' + C.dur(el)],
-                ['Zellen', isNum(cT) ? fmtT(cT) + (n.temp && isNum(n.temp.max) ? ' - ' + fmtT(n.temp.max) : '') : '--'],
-                ['Bis ' + target + ' %', socNow >= target ? 'erreicht' : isNum(eta) ? 'etwa ' + C.dur(eta * 60000) + '  (' + C.when(Date.now() + eta * 60000) + ')' : '--'],
-                ['Spitze', F(peak, 0) + ' kW bei ' + F(o.peakSoc, 0) + ' %'],
-            ];
-            rows.forEach((x, i) => U.row(cv, t, r.x + 24, r.w - 48, r.y + 290 + i * 38, x[0], x[1]));
+            const eta = D.minutesTo(fc, target), reached = isNum(soc) && soc >= target;
+            cv.text('Ladeleistung', x, y + 100, 26, t.dim);
+            U.big(cv, t, x, y + 185, w, isNum(kw) ? F(Math.max(0, kw), kind === 'AC' ? 1 : 0) : '--', 'kW', 94, U.GO);
+            const end = isNum(eta) && !reached ? '  ·  ca. ' + C.when(Date.now() + eta * 60000) + ' Uhr' : '';
+            U.text(cv, 'Bis ' + target + ' %' + end, x, y + 246, w, 26, t.dim);
+            U.text(cv, reached ? 'Ziel erreicht' : isNum(eta) ? U.minutes(eta) : 'Keine Prognose', x, y + 315, w, 64, reached ? U.GO : t.text, U.bold);
+            const peakLabel = isNum(o.peakSoc) ? 'Spitze bei ' + F(o.peakSoc, 0) + ' %' : 'Spitze';
+            U.stats(cv, t, r, [['Geladen', U.num(o.kwh, 1, 'kWh')], ['Dauer', C.dur(o.t1 - o.t0)], ['Zellen', cells], [peakLabel, U.num(o.peak, 0, 'kW')]]);
         } else {
-            U.big(cv, t, r.x + 24, r.y + 236, isNum(n.soc) ? F(n.soc, 1) : '--', '%', 150, t.text);
-            const last = list[0];
-            const rows = [
-                // what the battery does now, also without a charge: power in or out (live)
-                ['Akku jetzt', U.flow(isNum(n.kwIn) && Date.now() - n.t < 30000 ? n.kwIn : null)],
-                ['Energie im Akku', n.energy && isNum(n.energy.stored) ? F(n.energy.stored, 1) + ' von ' + F(n.energy.cap, 1) + ' kWh' : '--'],
-                ['Zellen', isNum(cT) ? fmtT(cT) + (n.temp && isNum(n.temp.max) ? ' - ' + fmtT(n.temp.max) : '') : '--'],
-                ['Letzte Ladung', last ? C.when(last.t0) + '   ' + last.kind + ' ' + F(last.soc0, 0) + ' -> ' + F(last.soc1, 0) + ' %' : 'noch keine'],
-                ['', v.link ? 'Einstecken: Die Ladung wird von selbst aufgezeichnet' : 'Warte auf das Batteriesteuergerät'],
-            ];
-            rows.forEach((x, i) => U.row(cv, t, r.x + 24, r.w - 48, r.y + 290 + i * 38, x[0], x[1], i === 4 ? t.dim : null));
+            const energy = n.energy || {};
+            U.text(cv, !v.link ? 'Keine Verbindung' : !isNum(soc) ? 'Warte auf Daten' : 'Lädt nicht', x, y + 126, w, 39, isNum(soc) ? t.text : t.warn, U.bold);
+            U.text(cv, isNum(kw) ? 'Akku ' + U.flow(kw) : 'Akkuleistung unbekannt', x, y + 177, w, 27, t.dim);
+            if (last) U.action(cv, t, x, y + 232, Math.min(290, w), 'Letzte Ladung', 'last', () => show(last), null, 'right');
+            else U.text(cv, 'Aufzeichnung ab Ladestart', x, y + 253, w, 26, t.link);
+            U.stats(cv, t, r, [['Im Akku', U.num(energy.stored, 1, 'kWh')], ['Nutzbar', U.num(energy.cap, 1, 'kWh')], ['Zellen', cells]]);
         }
-        // the curve: this charge (or the last), its reference, and what the model expects at the cells' temperature now
-        // a charge going on has no kind yet, only its dc flag (reference() compares kinds)
-        const s = o ? Object.assign({}, o, { points: o.points, kind: o.dc || o.peak > 11.5 ? 'DC' : 'AC' }) : list[0];
-        const ref = reference(v.st.sessions, s, v.st.pinned);
-        const rr = G.panel(cv, t, pc[1].x, 44, pc[1].w, 468, o ? 'Diese Ladung' : s ? 'Letzte Ladung  ' + C.when(s.t0) : 'Kurve');
-        const own = curvePts(s), refPts = curvePts(ref), exp = expected(isNum(cT) ? cT : 25, v, null);
-        U.chart(cv, t, rr.x + 16, rr.y + 70, rr.w - 32, rr.h - 92, {
-            xMin: 0, xMax: 100, xStep: 10, yMin: 0, yMax: yMax(own.concat(refPts, exp)), xUnit: '%', yUnit: 'kW',
-            series: [{ pts: exp, color: t.dim, width: 1.5, dash: true }, { pts: refPts, color: t.cold || '#5aa9ff', width: 2.5 },
-                { pts: own, color: U.GO, width: 3.5, fill: 0.14 }],
-            empty: 'Noch keine Ladung aufgezeichnet',
-        });
-        legend(cv, t, rr.x + 230, rr.y + 40, [{ text: o ? 'diese Ladung' : 'letzte', color: U.GO }, ref && { text: 'Referenz ' + C.when(ref.t0), color: t.cold || '#5aa9ff' },
-            { text: 'erwartet bei ' + fmtT(isNum(cT) ? cT : 25), color: t.dim, dash: true }]);
-    }
+        pg.command('BTN_ACT', last ? 'Letzte Ladung' : 'Kurve', () => show(last));
+        pg.command('BTN_PIN', 'Ladungen', showLog);
 
-    function drawCurve(cv, t, v) {
-        const list = sessions(v);
-        if (sel >= list.length) sel = 0;
-        const s = list[sel];
-        const pc = U.cols(cv, [[560, 1], [968, 3]]);
+        const s = o ? Object.assign({}, o, { kind }) : last;
+        const q = U.panel(cv, t, pc[1], o ? 'Ladeverlauf' : s ? 'Letzte Ladung' : 'Ladekurve');
         if (!s) {
-            const e = U.wide(cv, t, 44, 468, 'Kurve');
-            U.note(cv, t, e.x, e.y, e.w, e.h, 'Noch keine Ladung aufgezeichnet.\nEinstecken und die Headunit an lassen:\nDie Ladung wird von selbst aufgezeichnet.');
+            U.note(cv, t, q.x, q.y + 48, q.w, q.h - 48, !v.link
+                ? 'Noch keine Batteriedaten\nBei fehlenden Werten die Diagnose in den Einstellungen öffnen.'
+                : 'Noch keine Ladung\nDie Kurve entsteht automatisch beim Laden.');
             return;
         }
-        const r = G.panel(cv, t, pc[0].x, 44, pc[0].w, 468, sel === 0 ? 'Neueste Ladung' : 'Ladung ' + (sel + 1) + ' von ' + list.length);
-        const ref = reference(v.st.sessions, s, v.st.pinned);
-        const c = cost(s), sp = span(s), rsp = ref ? span(ref) : null;
-        // the reference over the same span, when it has it
-        const refMin = sp && ref ? between(ref, sp.a, sp.b) : null;
+        const ref = comparison(v, s), own = curvePts(s), prev = curvePts(ref);
+        const rest = fc ? fc.map((p) => [p[1], p[2]]) : [];
+        const point = isNum(kw) && isNum(soc) && o ? [soc, Math.max(0, kw), U.GO] : null;
+        if (point) own.push(point);
+        U.heading(cv, t, q, o ? 'Start bei ' + U.num(o.soc0, 1, '%') : s.kind + '  ·  ' + C.when(s.t0));
+        U.legend(cv, t, q.x + 24, q.y + 91, q.w - 52, [['Leistung (kW)', U.GO], ref && ['Referenz ' + C.when(ref.t0), t.dim], rest.length > 1 && ['Prognose', t.link, true]]);
+        const scale = powerScale(own.concat(prev, rest));
+        const ch = U.chart(cv, t, q.x + 16, q.y + 102, q.w - 32, q.h - 122, Object.assign(scale, {
+            xMin: 0, xMax: 100, xStep: 10, xFmt: (v) => v + ' %', cursor: point,
+            series: [{ pts: prev, color: t.dim, width: 2.5 }, { pts: rest, color: t.link, dash: true, width: 3.5 },
+                { pts: own, color: U.GO, width: 4, fill: 0.14 }], empty: 'Warte auf den Ladestand',
+        }));
+        if (o) {
+            const xx = ch.X(target);
+            cv.fillRect(xx - 1, ch.py, 2, ch.ph, U.withAlpha(t.text, 0.48));
+            cv.text('Ziel', xx - 9, ch.py + 23, 21, t.text, U.boldRight);
+        }
+    }
+
+
+    function drawCurve(cv, t, v) {
+        const list = v.st.sessions.slice().reverse(), index = position(list), s = list[index];
+        if (!s) {
+            const e = U.panel(cv, t, null, 'Gespeicherte Ladungen');
+            U.note(cv, t, e.x, e.y, e.w, e.h, 'Noch keine abgeschlossene Ladung\nDie aktuelle Ladekurve findest du unter "Jetzt".');
+            pg.command('BTN_ACT', 'Jetzt', () => pg.turn(0));
+            pg.command('BTN_PIN', 'Ladungen', showLog);
+            return;
+        }
+        pg.reveal('log', index);
+        const pc = U.cols(cv, [[668, 2], [860, 3]]);
+        const r = U.panel(cv, t, pc[0], s.kind + '  ·  ' + C.when(s.t0));
+        U.heading(cv, t, r, (index + 1) + ' von ' + list.length);
+        const ref = comparison(v, s), c = cost(s), sp = span(s), refMin = sp && ref ? between(ref, sp.a, sp.b) : null;
+        const pinned = s.id === v.st.pinned;
+        const pin = () => { eng.pin(s.id); return render(); };
+        const toggle = pinned ? 'Referenz lösen' : 'Als Referenz';
         const rows = [
-            ['Wann', C.when(s.t0) + '   ' + C.dur(s.t1 - s.t0)],
-            ['Art', s.kind + (s.partial ? '  (Headunit schlief, teilweise)' : '')],
-            ['Ladestand', F(s.soc0, 1) + ' -> ' + F(s.soc1, 1) + ' %'],
-            ['Energie', F(s.kwh, 1) + ' kWh' + (isNum(c) ? '   etwa ' + F(c, 2) + ' €' : '')],
-            ['Spitze / Mittel', F(s.peak, 0) + ' / ' + F(s.avg, 0) + ' kW'],
-            [sp ? sp.a + ' -> ' + sp.b + ' %' : 'Zeit je Spanne', sp && isNum(sp.min) ? F(sp.min, 0) + ' min' + (isNum(refMin) ? '   Referenz ' + F(refMin, 0) + ' min' : '') : '--'],
-            ['Zellen', fmtT(s.temp0) + ' -> ' + fmtT(s.temp1) + (isNum(s.tmax) ? '  (max. ' + fmtT(s.tmax) + ')' : '')],
-            ['Referenz', ref ? C.when(ref.t0) + (v.st.pinned === ref.id ? ' (gemerkt)' : '') + (rsp && isNum(rsp.min) ? '   ' + rsp.a + '-' + rsp.b + ' %: ' + F(rsp.min, 0) + ' min' : '') : 'keine'],
+            ['Ladestand', F(s.soc0, 1) + ' auf ' + F(s.soc1, 1) + ' %'],
+            ['Energie', U.num(s.kwh, 1, 'kWh') + (isNum(c) ? '  ·  ca. ' + F(c, 2) + ' €' : '')],
+            ['Dauer', C.dur(s.t1 - s.t0) + (s.partial ? '  ·  unvollständig' : ''), s.partial ? t.warn : null],
+            ['Spitze / Mittel', F(s.peak, 0) + ' / ' + U.num(s.avg, 0, 'kW')],
+            ['Zellen', fmtT(s.temp0) + ' auf ' + fmtT(s.temp1) + (isNum(s.tmax) ? '  ·  max. ' + fmtT(s.tmax) : '')],
+            [sp ? sp.a + '–' + sp.b + ' %' : 'Vergleichszeit', sp ? C.dur(sp.min * 60000) + (isNum(refMin) ? '  ·  Ref. ' + C.dur(refMin * 60000) : '') : '--'],
+            ['Verglichen mit', ref ? C.when(ref.t0) + (v.st.pinned === ref.id ? '  ·  gemerkt' : '  ·  automatisch') : 'Kein Vergleich', ref && t.link],
         ];
-        rows.forEach((x, i) => U.row(cv, t, r.x + 24, r.w - 48, r.y + 92 + i * 46, x[0], x[1], x[0] === 'Referenz' && ref ? t.cold : null));
-        const rr = G.panel(cv, t, pc[1].x, 44, pc[1].w, 468, 'Leistung und Zelltemperatur');
-        const own = curvePts(s), refPts = curvePts(ref);
-        const lo = Math.max(0, Math.floor(Math.min(s.soc0, ref ? ref.soc0 : 100) / 10) * 10), hi = Math.min(100, Math.ceil(Math.max(s.soc1, ref ? ref.soc1 : 0) / 10) * 10);
-        const xMin = hi - lo >= 20 ? lo : 0, xMax = hi - lo >= 20 ? hi : 100;
-        U.chart(cv, t, rr.x + 16, rr.y + 60, rr.w - 32, 258, {
-            xMin, xMax, xStep: 10, yMin: 0, yMax: yMax(own.concat(refPts)), xUnit: '%', yUnit: 'kW',
-            series: [{ pts: refPts, color: t.cold || '#5aa9ff', width: 2.5 }, { pts: own, color: U.GO, width: 3.5, fill: 0.14 }],
-        });
-        const temps = (x) => (x && x.points ? x.points.filter((p) => isNum(p[1]) && isNum(p[3])).map((p) => [p[1], T(p[3])]) : []);
+        rows.forEach((d, k) => U.row(cv, t, r.x + 28, r.w - 56, r.y + 98 + 44 * k, d[0], d[1], d[2]));
+        const y = r.y + r.h - 74, bw = (r.w - 66) / 3;
+        U.action(cv, t, r.x + 21, y, bw, 'Neuere', 'newer', index ? () => show(list[index - 1]) : null, null, 'left');
+        U.action(cv, t, r.x + 33 + bw, y, bw, 'Ältere', 'older', index < list.length - 1 ? () => show(list[index + 1]) : null, null, 'right');
+        U.action(cv, t, r.x + 45 + 2 * bw, y, bw, toggle, 'pin', pin, pinned ? t.warn : t.link);
+        pg.command('BTN_ACT', index === list.length - 1 ? 'Neueste Ladung' : 'Ältere Ladung', () => show(list[(index + 1) % list.length]));
+        pg.command('BTN_PIN', toggle, pin);
+
+        const q = U.panel(cv, t, pc[1], 'Leistung (kW)');
+        U.legend(cv, t, q.x + 230, q.y + 46, q.w - 258, [[pinned ? 'Als Referenz gemerkt' : 'Auswahl', U.GO], ref && ['Vergleich', t.link]]);
+        const own = curvePts(s), prev = curvePts(ref), both = own.concat(prev);
+        const charges = both.map((p) => p[0]);
+        const lo = both.length ? Math.max(0, Math.floor(Math.min.apply(null, charges) / 10) * 10) : 0;
+        const hi = both.length ? Math.min(100, Math.ceil(Math.max.apply(null, charges) / 10) * 10) : 100;
+        const axes = { xMin: hi > lo ? lo : 0, xMax: hi > lo ? hi : 100, xStep: 10, xFmt: (v) => v + ' %' };
+        U.chart(cv, t, q.x + 16, q.y + 64, q.w - 32, 194, Object.assign(powerScale(both), axes, {
+            series: [{ pts: prev, color: t.link, width: 2.5 }, { pts: own, color: U.GO, width: 4, fill: 0.14 }], empty: 'Keine Leistungskurve',
+        }));
+        const temps = (a) => ((a && a.points) || []).filter((p) => isNum(p[1]) && isNum(p[3])).map((p) => [p[1], T(p[3])]);
         const tp = temps(s), tr = temps(ref), all = tp.concat(tr).map((p) => p[1]);
-        const tl = all.length ? Math.floor(Math.min.apply(null, all) / 5) * 5 : 0, th = all.length ? Math.ceil(Math.max.apply(null, all) / 5) * 5 + 5 : 40;
-        U.chart(cv, t, rr.x + 16, rr.y + 322, rr.w - 32, 136, {
-            xMin, xMax, xStep: 10, yMin: tl, yMax: Math.max(th, tl + 10), yStep: 10, xUnit: '%', yUnit: tU(),
-            series: [{ pts: tr, color: t.cold || '#5aa9ff', width: 2 }, { pts: tp, color: t.warn, width: 2.5 }],
-        });
-        legend(cv, t, rr.x + 470, rr.y + 40, [{ text: 'diese Ladung', color: U.GO }, ref && { text: 'Referenz', color: t.cold || '#5aa9ff' }, { text: 'Zellen', color: t.warn }]);
+        const tl = all.length ? Math.floor(Math.min.apply(null, all) / 5) * 5 : 0;
+        const th = all.length ? Math.ceil(Math.max.apply(null, all) / 5) * 5 + 5 : 40;
+        cv.text('Zelltemperatur (' + tU() + ')', q.x + 28, q.y + 293, 27, t.text, U.bold);
+        U.legend(cv, t, q.x + 285, q.y + 293, q.w - 313, [['Auswahl', t.warn], tr.length && ['Vergleich', t.link]]);
+        U.chart(cv, t, q.x + 16, q.y + 303, q.w - 32, q.h - 313, Object.assign({}, axes, {
+            yMin: tl, yMax: th, yStep: G.niceStep(th - tl, 3),
+            series: [{ pts: tr, color: t.link, width: 2.5 }, { pts: tp, color: t.warn, width: 3.5 }], empty: 'Keine Zelltemperatur',
+        }));
     }
 
     function drawLog(cv, t, v) {
-        const list = sessions(v);
-        const total = list.reduce((a, s) => a + (s.kwh || 0), 0), money = list.reduce((a, s) => a + (cost(s) || 0), 0);
-        const r = U.wide(cv, t, 44, 468, list.length ? list.length + ' Ladungen   ' + F(total, 0) + ' kWh   etwa ' + F(money, 0) + ' €' : 'Ladungen');
-        if (!list.length) { U.note(cv, t, r.x, r.y, r.w, r.h, 'Noch keine Ladung aufgezeichnet'); return; }
-        const rows = Math.floor((r.h - 100) / 40);
-        if (sel >= list.length) sel = 0;
-        scroll = G.clamp(sel - Math.floor(rows / 2), 0, Math.max(0, list.length - rows));
-        const y0 = r.y + 64;
-        const shown = list.slice(scroll, scroll + rows);
-        cv.roundRect(r.x + 12, y0 + 30 + (sel - scroll) * 40, r.w - 24, 40, 6, U.withAlpha(t.sel || t.accent, 0.22));
-        // a wider screen (iDrive 8): each charge's duration too
-        const long = U.span(cv).more >= 300;
-        const columns = [{ label: 'Wann', w: 190 }, { label: 'Art', w: 80 }, { label: 'Ladestand', w: 170 }].concat(long ? [{ label: 'Dauer', w: 140, align: 'right' }] : [],
-            [{ label: 'Energie', w: 150, align: 'right' }, { label: 'Spitze', w: 130, align: 'right' }, { label: 'Mittel', w: 130, align: 'right' },
-                { label: 'Zeit je Spanne', w: 220, align: 'right' }, { label: 'Zellen', w: 170, align: 'right' }, { label: 'Kosten', w: 150, align: 'right' }]);
-        G.table(cv, t, r.x + 24, y0, r.w - 48, U.fit(columns, long ? 1644 : 1504, r.w - 48),
-            shown.map((s) => {
-                const m = span(s), c = cost(s), pinned = v.st.pinned === s.id;
-                return [(pinned ? '* ' : '') + C.when(s.t0), { text: s.kind, color: s.kind === 'DC' ? U.GO : null }, F(s.soc0, 0) + ' -> ' + F(s.soc1, 0) + ' %']
-                    .concat(long ? [C.dur(s.t1 - s.t0)] : [], [F(s.kwh, 1) + ' kWh', F(s.peak, 0) + ' kW', F(s.avg, 0) + ' kW',
-                        m && isNum(m.min) ? m.a + '-' + m.b + ' %: ' + C.dur(m.min * 60000) : '--', fmtT(s.temp0) + ' -> ' + fmtT(s.temp1), isNum(c) ? F(c, 2) + ' €' : '--']);
-            }), { rowH: 40, size: 22, stripe: true });
-        cv.scroll = { y: y0 + 30 };
+        const list = v.st.sessions.slice().reverse(), index = position(list);
+        const total = list.reduce((a, s) => a + (s.kwh || 0), 0);
+        const money = list.reduce((a, s) => a + (cost(s) || 0), 0);
+        const title = list.length ? list.length + (list.length === 1 ? ' Ladung' : ' Ladungen') + '  ·  ' + F(total, 1) + ' kWh'
+            + (money > 0 ? '  ·  ca. ' + F(money, 2) + ' €' : '') : 'Ladungen';
+        const wide = U.span(cv).more >= 300;
+        const columns = [['Beginn', 202], ['Typ', 76], ['Ladestand', 170], ['Dauer', 142], ['Energie', 153], ['Spitze', 137],
+            ['Mittel', 132], ['Ladezeit', 236]].concat(wide ? [['Zellen', 188]] : [], [['Kosten', 146]]);
+        U.history(cv, t, pg, title, columns, list, (s) => {
+            const sp = span(s), c = cost(s), pinned = v.st.pinned === s.id;
+            return [{ text: (pinned ? 'Ref. ' : '') + C.when(s.t0), color: pinned ? t.link : null }, { text: s.kind, color: s.kind === 'DC' ? U.GO : null },
+                F(s.soc0, 0) + ' auf ' + F(s.soc1, 0) + ' %', { text: C.dur(s.t1 - s.t0), color: s.partial ? t.warn : null },
+                { text: U.num(s.kwh, 1, 'kWh'), bold: true }, U.num(s.peak, 0, 'kW'), U.num(s.avg, 0, 'kW'),
+                sp ? sp.a + '–' + sp.b + ' %  ·  ' + C.dur(sp.min * 60000) : '--']
+                .concat(wide ? [fmtT(s.temp0) + ' auf ' + fmtT(s.temp1)] : [], [U.num(c, 2, '€')]);
+        }, { selected: index, select: show, empty: 'Noch keine abgeschlossene Ladung\nDie Liste füllt sich nach dem Laden automatisch.' });
+        pg.command('BTN_ACT', 'Nächste Ladung', () => {
+            if (!list.length) return pg.turn(0);
+            const next = (index + 1) % list.length;
+            selected = list[next].id;
+            pg.reveal('log', next);
+            return render();
+        });
+        pg.command('BTN_PIN', 'Kurve öffnen', () => show(list[index]));
     }
 
-    /** Live on the iPhone: what the link does, and the pairing code. */
+
+    /** The code contains the pairing secret. Show it on request, for at most a minute. */
     function drawPhone(cv, t, v) {
-        const L = eng.link, ls = L.status();
-        const pc = U.cols(cv, [[860, 2], [668, 1]]);
-        const r = G.panel(cv, t, pc[0].x, 44, pc[0].w, 468, 'Live auf iPhone und Apple Watch');
-        const q = G.panel(cv, t, pc[1].x, 44, pc[1].w, 468, 'Koppeln');
-        if (!ls.configured) {
-            U.note(cv, t, r.x, r.y, r.w, r.h, 'Noch kein Relay eingetragen.\nIm Repository: apps/i4ev_charge/app.json,\nconfig.live.relay (Anleitung: relay/README.md).');
-            U.note(cv, t, q.x, q.y, q.w, q.h, 'Der Code erscheint, sobald\nein Relay eingetragen ist.');
+        const L = eng.link, ls = L.status(), now = Date.now();
+        const pc = U.cols(cv, [[868, 2], [660, 1]]);
+        const r = U.panel(cv, t, pc[0], 'Live auf iPhone und Apple Watch');
+        const q = U.panel(cv, t, pc[1], 'iPhone koppeln');
+        if (!ls.configured || !settings.get('live')) {
+            hideCode();
+            const steps = ls.configured ? [
+                'In den Einstellungen "iPhone und Apple Watch" öffnen', '"Live auf iPhone und Apple Watch" einschalten', 'Den Store mit dem Internet verbinden',
+            ] : ['Relay im Projekt einrichten', 'Adresse unter config.live.relay eintragen', 'Ladekurve im Store aktualisieren'];
+            U.heading(cv, t, r, ls.configured ? 'Aus' : 'Relay fehlt', t.warn);
+            steps.forEach((s, i) => {
+                const y = r.y + 144 + i * 95;
+                cv.circle(r.x + 59, y - 10, 28, U.withAlpha(t.link, 0.18));
+                cv.text(String(i + 1), r.x + 59, y, 29, t.link, U.boldCenter);
+                U.text(cv, s, r.x + 112, y, r.w - 144, 30, t.text);
+            });
+            U.note(cv, t, q.x, q.y + 54, q.w, q.h - 54, 'QR-Code noch nicht verfügbar\nSobald Live aktiv ist, kannst du hier\nden Code zum Koppeln anzeigen.');
+            pg.command('BTN_ACT', 'Jetzt', () => pg.turn(0));
+            pg.command('BTN_PIN', 'Ladungen', showLog);
             return;
         }
-        if (!settings.get('live')) {
-            U.note(cv, t, r.x, r.y, r.w, r.h, 'Aus.\nEinstellungen: "Live auf iPhone und Apple Watch" einschalten.\nInternet bekommt die App über das Uplink des Stores\n(LTE-Stick, Handy-Hotspot oder WLAN).');
-            U.note(cv, t, q.x, q.y, q.w, q.h, 'Der Code erscheint,\nsobald Live eingeschaltet ist.');
-            return;
-        }
-        const ago = (ms) => {
-            if (!ms) return 'noch nie';
-            const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
-            return C.when(ms) + '  (vor ' + (sec < 60 ? sec + ' s' : C.dur(sec * 1000)) + ')';
+        const armed = now < rekeyUntil, visible = now < codeUntil;
+        const showCode = () => { codeUntil = Date.now() + 60000; return render(); };
+        const rekey = () => {
+            if (Date.now() < rekeyUntil) { rekeyUntil = 0; eng.liveRekey(); return showCode(); }
+            rekeyUntil = Date.now() + 8000;
+            return render();
         };
-        const tls = { system: 'HTTPS, Zertifikat geprüft', roots: 'HTTPS, mit eigenen Stammzertifikaten geprüft', insecure: 'HTTPS ungeprüft, Inhalt verschlüsselt' };
+        const send = () => { rekeyUntil = 0; eng.liveSend(); sendUntil = Date.now() + 3000; return render(); };
+        const toggle = () => { if (!visible) return showCode(); hideCode(); return render(); };
+        const status = v.demo ? 'Demo · kein Versand' : ls.uplink !== 'online' ? 'Kein Internet' : ls.lastError ? 'Sendefehler' : 'Verbunden';
+        U.heading(cv, t, r, status, !v.demo && ls.uplink === 'online' && !ls.lastError ? U.GO : t.warn);
+        const tls = { system: 'HTTPS geprüft', roots: 'HTTPS geprüft', insecure: 'Zertifikat ungeprüft' };
         const rows = [
-            ['Internet (Uplink)', ls.uplink === 'online' ? 'verbunden' : 'nicht verbunden', ls.uplink === 'online' ? U.GO : t.warn],
             ['Relay', ls.relayHost],
-            ['Zuletzt gesendet', ago(ls.lastOk), ls.lastOk && Date.now() - ls.lastOk < 120000 ? U.GO : null],
-            ['Fehler', ls.lastError || 'keiner', ls.lastError ? t.warn : null],
-            ['Verbindung', ls.tls ? tls[ls.tls] : '--'],
-            ['Gesendet', String(ls.sent) + (ls.queued ? '   (' + ls.queued + ' wartet)' : '')],
+            ['Zuletzt gesendet', ls.lastOk ? C.when(ls.lastOk) : 'Noch nichts'],
+            ['Gesendet', ls.sent + (ls.queued ? '  ·  ausstehend ' + ls.queued : '')],
+            ['Intervall', v.open ? 'Alle ' + settings.get('liveEvery') + ' s' : 'Alle 5 Minuten'],
+            ['Verbindung', ls.tls ? tls[ls.tls] : '--', ls.tls === 'insecure' ? t.warn : null],
         ];
-        rows.forEach((x, i) => U.row(cv, t, r.x + 24, r.w - 48, r.y + 92 + i * 46, x[0], x[1], x[2]));
-        cv.text(v.open ? 'Lädt: alle ' + (settings.get('liveEvery') || 15) + ' s.' : 'Lädt nicht: alle 5 Minuten.', r.x + 24, r.y + 392, 20, t.dim);
-        cv.text('Ende-zu-Ende verschlüsselt (AES-256): das Relay sieht keine Werte.', r.x + 24, r.y + 424, 20, t.dim);
-        // the pairing code: the link holds the key; whoever scans it can follow the charge
-        const url = L.pairUrl(), channel = L.ensurePairing().channel, size = 340;
-        const w = U.qr(cv, q.x + (q.w - size) / 2, q.y + 60, size, url);
-        cv.text('Mit der iPhone-Kamera scannen,', q.x + q.w / 2, q.y + 60 + w + 34, 20, t.text, { align: 'center' });
-        cv.text('dann in "i4 Laden" öffnen.  Kanal ' + channel.slice(0, 8), q.x + q.w / 2, q.y + 60 + w + 60, 18, t.dim, { align: 'center' });
+        rows.forEach((d, k) => U.row(cv, t, r.x + 28, r.w - 56, r.y + 102 + 45 * k, d[0], d[1], d[2]));
+        const msg = armed ? 'Bisherige Kopplung wird ungültig. Erneut tippen zum Bestätigen.'
+            : ls.lastError || 'Ende-zu-Ende verschlüsselt';
+        U.text(cv, msg, r.x + 28, r.y + 350, r.w - 56, 23, armed || ls.lastError ? t.warn : t.dim);
+        const label = armed ? 'Neu koppeln bestätigen' : 'Neu koppeln';
+        U.action(cv, t, r.x + 26, r.y + r.h - 79, 295, label, 'rekey', rekey, armed ? t.crit : t.warn);
+        if (!v.demo) U.action(cv, t, r.x + 340, r.y + r.h - 79, 250, now < sendUntil ? 'Angefordert' : 'Jetzt senden', 'send', send);
+        if (visible) {
+            U.heading(cv, t, q, 'Mit Kamera scannen  ·  ' + Math.ceil((codeUntil - now) / 1000) + ' s', t.dim, q.w - 265);
+            U.qr(cv, q.x + (q.w - 320) / 2, q.y + 64, 320, L.pairUrl(), true);
+        } else {
+            U.note(cv, t, q.x, q.y + 55, q.w, q.h - 150, 'Mit der iPhone-Kamera scannen\nDen Code in "i4 Laden" öffnen.\nWer ihn scannt, kann deine Ladung verfolgen.');
+        }
+        U.action(cv, t, q.x + (q.w - 300) / 2, q.y + q.h - 72, 300, visible ? 'Code ausblenden' : 'QR-Code anzeigen', 'code', toggle);
+        pg.command('BTN_ACT', visible ? label : 'QR-Code anzeigen', visible ? rekey : showCode);
+        pg.command('BTN_PIN', v.demo ? 'Jetzt' : 'Jetzt senden', v.demo ? () => pg.turn(0) : send);
     }
 
     function render() {
         if (eng.drawn) eng.drawn();
-        const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg), v = eng.view(), p = pg.page();
-        if (rekeyArmed && Date.now() - rekeyArmed >= 8000) { rekeyArmed = 0; labels(); }
+        const t = U.theme(ctx.theme()), cv = ctx.canvas(W, H).clear(t.bg), v = eng.view(), p = pg.page();
+        if (lastDemo !== v.demo) { selected = null; pg.seek('log', 0); lastDemo = v.demo; }
+        if (p !== 'phone' || ctx.display.sheet) hideCode();
         if (p === 'live') drawLive(cv, t, v);
         else if (p === 'curve') drawCurve(cv, t, v);
         else if (p === 'log') drawLog(cv, t, v);
         else if (p === 'phone') drawPhone(cv, t, v);
-        else U.diagPage(cv, t, eng.hv, eng.live, [['gelernte Felder', String(Object.keys(v.st.grid || {}).length)], ['Tempo', F(eng.live.speed, 1) + ' km/h'],
-            ['Fahrzeugzustand', String(eng.live.cond) + (v.left ? '  (abgestellt: ohne Bildschirm nur 10 min gelesen)' : '')],
-            ['Akku jetzt', U.flow(v.now && isNum(v.now.kwIn) ? v.now.kwIn : null) + (v.now && isNum(v.now.v) ? '   ' + F(v.now.v, 1) + ' V  ' + F(v.now.a, 2) + ' A' : '')],
-            ['Zuletzt gelesen', U.fresh(v) ? U.fresh(v)[0] : '--']]);
-        pg.header(cv, t, [U.demoBadge(v.demo), v.open && { text: 'LÄDT', color: U.GO }]);
+        else {
+            U.diagPage(cv, t, pg, eng.hv, eng.live, [['Gelernte Felder', String(Object.keys(v.st.grid || {}).length)], ['Tempo', U.num(eng.live.speed, 1, 'km/h')],
+                ['Fahrzeugzustand', (eng.live.cond == null ? '--' : String(eng.live.cond)) + (v.left ? '  (abgestellt, ohne Bildschirm 10 min gelesen)' : '')],
+                ['Akku jetzt', U.flow(v.now && isNum(v.now.kwIn) ? v.now.kwIn : null) + (v.now && isNum(v.now.v) ? '   ' + F(v.now.v, 1) + ' V  ' + F(v.now.a, 2) + ' A' : '')],
+                ['Zuletzt gelesen', U.fresh(v) ? U.fresh(v)[0] : '--']]);
+            pg.command('BTN_PIN', 'Jetzt', () => pg.turn(0));
+        }
+        const charging = v.open && isNum(v.now.kwIn) && v.now.kwIn > 0.4 && Date.now() - v.now.t < 30000;
+        pg.header(cv, t, U.badges(v, charging && { text: 'Lädt', color: U.GO }));
         return ui.image('MAIN_GFX', cv);
     }
-    labels();
     ctx.loop('MAIN', 2, render);
-    settings.onChange(() => { labels(); });
     return render();
 }
 

@@ -8,6 +8,15 @@
  * from the theme colour to red at the dial's limit (redline, max boost, ...).
  */
 const THEMES = {
+    // [BMWeDriveApps] A blue selection on dark surfaces. Green is reserved for energy recovered / charging.
+    edrive: {
+        name: 'eDrive Blau',
+        bg: '#03080f', panelTop: '#112437', panelBottom: '#091420', panelEdge: '#233b50',
+        tab: '#d9f0ff', track: '#233d53', tick: '#64829c', text: '#f5faff', dim: '#afc6d9',
+        accent: '#62caff', accent2: '#89daff', cold: '#56c4ff', warn: '#ffbf52', crit: '#ff726a', ok: '#46e7ae',
+        sel: '#229eff', selText: '#ffffff', marker: '#ffffff', stripes: ['#229eff', '#62caff'],
+        bar: '#229eff', ramp: ['#1463e0', '#28a7ff', '#7fe5ff'],
+    },
     m_red: {
         name: 'M Red',
         bg: '#050506', panelTop: '#17181c', panelBottom: '#0d0d10', panelEdge: '#2a2b31',

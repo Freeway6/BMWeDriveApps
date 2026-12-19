@@ -2,7 +2,7 @@
   "id": "i4ev_precond",
   "title": "Vorkonditionierung",
   "description": "Ist der Akku warm genug zum Schnellladen? Zelltemperatur, wie schnell sie steigt, die zu erwartende DC-Leistung und Zeit bis 80 % jetzt und bei warmem Akku, und was eine Ankunft in 10, 20 oder 30 Minuten bringt (gelernt aus den Ladungen der Ladekurve, wenn sie installiert ist)",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "autostart": true,
   "vendor": "custom",
   "loggingId": "I4PC",
@@ -44,7 +44,7 @@
       "buttons": [
         [
           "BTN_ACT",
-          "Jetzt lesen"
+          "Aktualisieren"
         ],
         [
           "BTN_PAGE",
@@ -92,7 +92,7 @@
     },
     {
       "key": "target",
-      "label": "Laden bis",
+      "label": "Ladeziel für die Prognose",
       "type": "choice",
       "default": "80",
       "options": [
@@ -122,7 +122,16 @@
         25,
         28,
         30
-      ]
+      ],
+      "unitBy": "tempUnit",
+      "units": {
+        "f": {
+          "unit": "°F",
+          "mul": 1.8,
+          "add": 32
+        }
+      },
+      "group": "Akku und Temperatur"
     },
     {
       "key": "battery",
@@ -138,7 +147,8 @@
           "70.2",
           "70,2 kWh (eDrive35)"
         ]
-      ]
+      ],
+      "group": "Akku und Temperatur"
     },
     {
       "key": "tempUnit",
@@ -154,36 +164,19 @@
           "f",
           "Fahrenheit"
         ]
-      ]
-    },
-    {
-      "key": "battOffset",
-      "label": "Akkutemperatur des Autos: Versatz",
-      "type": "number",
-      "unit": "°C",
-      "default": -50,
-      "steps": [
-        -60,
-        -50,
-        -40,
-        0
       ],
-      "when": {
-        "diagPage": true
-      }
-    },
-    {
-      "key": "diagPage",
-      "label": "Diagnoseseite (UDS-Antworten, Signale)",
-      "type": "bool",
-      "default": false
+      "group": "Anzeige und Einheiten"
     },
     {
       "key": "theme",
       "label": "Farbschema",
       "type": "choice",
-      "default": "m_tricolour",
+      "default": "edrive",
       "options": [
+        [
+          "edrive",
+          "eDrive Blau"
+        ],
         [
           "m_red",
           "M Rot"
@@ -200,7 +193,8 @@
           "amber",
           "Nacht-Bernstein"
         ]
-      ]
+      ],
+      "group": "Anzeige und Einheiten"
     },
     {
       "key": "layout",
@@ -216,11 +210,12 @@
           "standard",
           "Standard"
         ]
-      ]
+      ],
+      "group": "Anzeige und Einheiten"
     },
     {
       "key": "renderer",
-      "label": "Darstellung",
+      "label": "Grafikmodus",
       "type": "choice",
       "default": "auto",
       "options": [
@@ -232,7 +227,32 @@
           "software",
           "Software"
         ]
-      ]
+      ],
+      "group": "Anzeige und Einheiten"
+    },
+    {
+      "key": "diagPage",
+      "label": "Diagnoseseite anzeigen",
+      "type": "bool",
+      "default": false,
+      "group": "Diagnose und Demo"
+    },
+    {
+      "key": "battOffset",
+      "label": "Korrektur der Akkutemperatur im Fahrzeugsignal",
+      "type": "number",
+      "unit": "°C",
+      "default": -50,
+      "steps": [
+        -60,
+        -50,
+        -40,
+        0
+      ],
+      "when": {
+        "diagPage": true
+      },
+      "group": "Diagnose und Demo"
     },
     {
       "key": "demo",
@@ -242,7 +262,7 @@
       "options": [
         [
           "auto",
-          "Automatisch"
+          "Automatisch bei fehlender Verbindung"
         ],
         [
           "on",
@@ -252,7 +272,8 @@
           "off",
           "Nie"
         ]
-      ]
+      ],
+      "group": "Diagnose und Demo"
     }
   ],
   "config": {

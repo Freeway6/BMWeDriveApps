@@ -173,7 +173,7 @@ function run(words, cv, real, pl, layer) {
 
 let n = 0;
 const write = () => {
-    if (!last) { console.warn('screen: no frame for the renderer yet'); return; }
+    if (!last) throw new Error('No frame for the renderer yet');
     const file = path.join(out, 'screen-' + (n++) + '.png');
     fs.writeFileSync(file, draw(last).png());
     console.log('screen', file, JSON.stringify({ scale: last.pl.scale, ox: last.pl.ox, oy: last.pl.oy, w: last.pl.w, h: last.pl.h }));
@@ -187,12 +187,18 @@ setTimeout(async () => {
         if (s === 'render') { await hu.loopFn(); write(); continue; }
         if (s === 'settings') {
             // the settings sheet, as the kit opens it from the header's Settings tab (mgu.js)
+            if (!hu.display.tabInfo) await hu.loopFn();
             const { listSheet } = require(path.join(kit, 'sheet'));
-            hu.display.openSheet(listSheet(hu.settings, null, { version: hu.spec.version }));
+            const layout = hu.settings.item('layout');
+            if (layout && size === '2880x960') layout.hidden = true;
+            const sheet = listSheet(hu.settings, null, { version: hu.spec.version,
+                extra: () => [{ label: 'QR log', value: 'The app\'s log as codes to photograph' }] });
+            sheet.settings = true;
+            if (!hu.display.openSheet(sheet)) throw new Error('Settings sheet unavailable');
             await new Promise((r) => setTimeout(r, 300));
             continue;
         }
-        if (!hu.handlers[s]) { console.warn('no handler', s); continue; }
+        if (!hu.handlers[s]) throw new Error('No handler for ' + s);
         await hu.handlers[s]({ row: 0 });
         await new Promise((r) => setTimeout(r, 300));
     }

@@ -22,7 +22,8 @@ const G = require('./gauges');
 const { t: translate } = require('./i18n');
 
 const W = 1600, TOP = 46, BOTTOM = 512;
-const ROW_H = 66, GAP = 8;
+// [BMWeDriveApps] Fit six whole rows, including the kit's QR log, below the settings header.
+const ROW_H = 60, GAP = 6;
 
 /* ---------------- drawing helpers ---------------- */
 function pill(r, t, x, y, w, h, label, on, opts) {

@@ -1,8 +1,8 @@
 {
   "id": "i4ev_coach",
   "title": "Effizienz-Coach",
-  "description": "Dein echter Verbrauch aus der Energie des Akkus: jetzt gegen das, was dein Auto bei gleichem Tempo üblicherweise braucht, je Fahrt, und wie Tempo, Außentemperatur, Fahrmodus und Klima ihn verändern, mit der Reichweite bei deiner jetzigen Fahrweise",
-  "version": "0.3.1",
+  "description": "Live-Verbrauch aus Akkuleistung und Tempo, Durchschnitt über die letzten 2, 5 oder 10 km und geschätzte Reichweite. Vergleiche deine Fahrten nach Tempo, Außentemperatur, Fahrmodus und Klima.",
+  "version": "0.4.1",
   "autostart": true,
   "vendor": "custom",
   "loggingId": "I4EF",
@@ -47,6 +47,10 @@
       "title": "Effizienz-Coach",
       "buttons": [
         [
+          "BTN_ACT",
+          "Fahrten"
+        ],
+        [
           "BTN_PAGE",
           "Nächste Seite"
         ],
@@ -64,7 +68,7 @@
   "settings": [
     {
       "key": "window",
-      "label": "Verbrauch jetzt: über die letzten",
+      "label": "Strecke für den Durchschnitt",
       "type": "number",
       "unit": "km",
       "default": 5,
@@ -72,39 +76,15 @@
         2,
         5,
         10
-      ]
-    },
-    {
-      "key": "distUnit",
-      "label": "Entfernungseinheit",
-      "type": "choice",
-      "default": "km",
-      "options": [
-        [
-          "km",
-          "km (kWh/100 km)"
-        ],
-        [
-          "mi",
-          "Meilen (mi/kWh)"
-        ]
-      ]
-    },
-    {
-      "key": "tempUnit",
-      "label": "Temperatureinheit",
-      "type": "choice",
-      "default": "c",
-      "options": [
-        [
-          "c",
-          "Celsius"
-        ],
-        [
-          "f",
-          "Fahrenheit"
-        ]
-      ]
+      ],
+      "unitBy": "distUnit",
+      "units": {
+        "mi": {
+          "unit": "mi",
+          "mul": 0.621371,
+          "decimals": 1
+        }
+      }
     },
     {
       "key": "battery",
@@ -123,29 +103,49 @@
       ]
     },
     {
-      "key": "sample",
-      "label": "Energie des Akkus lesen alle",
-      "type": "number",
-      "unit": "s",
-      "default": 10,
-      "steps": [
-        5,
-        10,
-        20
-      ]
+      "key": "distUnit",
+      "label": "Entfernungseinheit",
+      "type": "choice",
+      "default": "km",
+      "options": [
+        [
+          "km",
+          "km (kWh/100 km)"
+        ],
+        [
+          "mi",
+          "Meilen (mi/kWh)"
+        ]
+      ],
+      "group": "Anzeige und Einheiten"
     },
     {
-      "key": "diagPage",
-      "label": "Diagnoseseite (UDS-Antworten, Signale)",
-      "type": "bool",
-      "default": false
+      "key": "tempUnit",
+      "label": "Temperatureinheit",
+      "type": "choice",
+      "default": "c",
+      "options": [
+        [
+          "c",
+          "Celsius"
+        ],
+        [
+          "f",
+          "Fahrenheit"
+        ]
+      ],
+      "group": "Anzeige und Einheiten"
     },
     {
       "key": "theme",
       "label": "Farbschema",
       "type": "choice",
-      "default": "m_tricolour",
+      "default": "edrive",
       "options": [
+        [
+          "edrive",
+          "eDrive Blau"
+        ],
         [
           "m_red",
           "M Rot"
@@ -162,7 +162,8 @@
           "amber",
           "Nacht-Bernstein"
         ]
-      ]
+      ],
+      "group": "Anzeige und Einheiten"
     },
     {
       "key": "layout",
@@ -178,11 +179,12 @@
           "standard",
           "Standard"
         ]
-      ]
+      ],
+      "group": "Anzeige und Einheiten"
     },
     {
       "key": "renderer",
-      "label": "Darstellung",
+      "label": "Grafikmodus",
       "type": "choice",
       "default": "auto",
       "options": [
@@ -194,7 +196,52 @@
           "software",
           "Software"
         ]
-      ]
+      ],
+      "group": "Anzeige und Einheiten"
+    },
+    {
+      "key": "sample",
+      "label": "Messintervall für die Akkuenergie",
+      "type": "number",
+      "unit": "s",
+      "default": 10,
+      "steps": [
+        5,
+        10,
+        20
+      ],
+      "group": "Diagnose und Demo"
+    },
+    {
+      "key": "diagPage",
+      "label": "Diagnoseseite anzeigen",
+      "type": "bool",
+      "default": false,
+      "group": "Diagnose und Demo"
+    },
+    {
+      "key": "signMode",
+      "label": "Stromrichtung des Akkus",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Automatisch (gelernt)"
+        ],
+        [
+          "normal",
+          "Wie in app.json"
+        ],
+        [
+          "reversed",
+          "Umgekehrt"
+        ]
+      ],
+      "when": {
+        "diagPage": true
+      },
+      "group": "Diagnose und Demo"
     },
     {
       "key": "demo",
@@ -204,7 +251,7 @@
       "options": [
         [
           "auto",
-          "Automatisch"
+          "Automatisch bei fehlender Verbindung"
         ],
         [
           "on",
@@ -214,12 +261,13 @@
           "off",
           "Nie"
         ]
-      ]
+      ],
+      "group": "Diagnose und Demo"
     }
   ],
   "config": {
     "hv": {
-      "comment": "UDS identifiers: lib/ev_hv.js DEFAULTS (energy E5C7: stored and usable kWh; soc E5CE when the energy does not answer). A key here replaces that list for this app."
+      "comment": "UDS identifiers in lib/ev_hv.js DEFAULTS. Energy E5C7 (fallback SOC E5CE), live pack power from current E561 and voltage E54D. A key here replaces that list for this app."
     }
   }
 }

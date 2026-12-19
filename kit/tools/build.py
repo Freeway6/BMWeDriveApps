@@ -171,9 +171,15 @@ def setting_options(s):
         # "unitBy" + "units" (kit/runtime/sheet.js numberText): the HMI's rows are fixed here, so they name
         # the value in every unit ("215 kW / 288 hp / 292 PS")
         alts = [u for u in (s.get('units') or {}).values()] if s.get('unitBy') else []
+        def converted(v, u):
+            # [BMWeDriveApps] Match Settings.numberText for short distances on iDrive 7 as well.
+            n = v * u.get('mul', 1) + u.get('add', 0)
+            digits = u.get('decimals', 0)
+            label = ('%.*f' % (digits, n)).replace('.', ',') if digits else str(int(n + 0.5))
+            return label + ' ' + u['unit']
         def text(v):
             if alts and isinstance(v, (int, float)):
-                return ' / '.join([('%g' % v) + unit] + ['%d %s' % (int(v * u.get('mul', 1) + u.get('add', 0) + 0.5), u['unit']) for u in alts])
+                return ' / '.join([('%g' % v) + unit] + [converted(v, u) for u in alts])
             return ('%g' % v) + unit
         values, labels = list(steps), [named.get('%g' % v, text(v)) for v in steps]
     if s.get('markDefault'):

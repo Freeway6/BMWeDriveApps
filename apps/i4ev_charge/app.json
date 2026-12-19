@@ -2,7 +2,7 @@
   "id": "i4ev_charge",
   "title": "Ladekurve",
   "description": "Zeichnet jede Ladung auf, solange die Headunit an ist: Leistung über dem Ladestand, Zelltemperatur, Energie, Zeit je 10 % und Kosten, verglichen mit deiner besten Ladung; lernt, was dein Auto bei welchem Ladestand und welcher Temperatur wirklich lädt (die Vorkonditionierung nutzt das). Auf Wunsch live auf iPhone und Apple Watch (Ende-zu-Ende verschlüsselt, über das Internet-Uplink des Stores)",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "autostart": true,
   "internet": true,
   "vendor": "custom",
@@ -49,15 +49,19 @@
       "buttons": [
         [
           "BTN_ACT",
-          "Nächste Ladung"
+          "Letzte Ladung"
         ],
         [
           "BTN_PIN",
-          "Als Referenz merken"
+          "Ladungen"
         ],
         [
           "BTN_PAGE",
           "Nächste Seite"
+        ],
+        [
+          "BTN_PREV",
+          "Vorherige Seite"
         ],
         [
           "BTN_SETTINGS",
@@ -69,7 +73,7 @@
   "settings": [
     {
       "key": "target",
-      "label": "Zeit bis Ladestand",
+      "label": "Ladeziel für die Prognose",
       "type": "choice",
       "default": "80",
       "options": [
@@ -88,16 +92,45 @@
       ]
     },
     {
-      "key": "sample",
-      "label": "Beim Laden lesen alle",
+      "key": "battery",
+      "label": "Akku",
+      "type": "choice",
+      "default": "83.9",
+      "options": [
+        [
+          "83.9",
+          "83,9 kWh (eDrive40, xDrive40, M50)"
+        ],
+        [
+          "70.2",
+          "70,2 kWh (eDrive35)"
+        ]
+      ],
+      "group": "Akku und Ladungen"
+    },
+    {
+      "key": "live",
+      "label": "Live auf iPhone und Apple Watch",
+      "type": "bool",
+      "default": false,
+      "group": "iPhone und Apple Watch"
+    },
+    {
+      "key": "liveEvery",
+      "label": "Sendeintervall beim Laden",
       "type": "number",
       "unit": "s",
-      "default": 2,
+      "default": 15,
       "steps": [
-        2,
-        5,
-        10
-      ]
+        10,
+        15,
+        30,
+        60
+      ],
+      "when": {
+        "live": true
+      },
+      "group": "iPhone und Apple Watch"
     },
     {
       "key": "priceDc",
@@ -125,7 +158,7 @@
         0.89
       ],
       "labels": {
-        "0": "0 €/kWh",
+        "0": "Keine Kostenschätzung",
         "0.29": "0,29 €/kWh",
         "0.34": "0,34 €/kWh",
         "0.39": "0,39 €/kWh",
@@ -142,7 +175,8 @@
         "0.79": "0,79 €/kWh",
         "0.84": "0,84 €/kWh",
         "0.89": "0,89 €/kWh"
-      }
+      },
+      "group": "Akku und Ladungen"
     },
     {
       "key": "priceAc",
@@ -167,13 +201,13 @@
         0.59
       ],
       "labels": {
-        "0": "0 €/kWh",
-        "0.1": "0,1 €/kWh",
+        "0": "Keine Kostenschätzung",
+        "0.1": "0,10 €/kWh",
         "0.15": "0,15 €/kWh",
-        "0.2": "0,2 €/kWh",
+        "0.2": "0,20 €/kWh",
         "0.25": "0,25 €/kWh",
         "0.28": "0,28 €/kWh",
-        "0.3": "0,3 €/kWh",
+        "0.3": "0,30 €/kWh",
         "0.32": "0,32 €/kWh",
         "0.35": "0,35 €/kWh",
         "0.39": "0,39 €/kWh",
@@ -181,29 +215,108 @@
         "0.49": "0,49 €/kWh",
         "0.54": "0,54 €/kWh",
         "0.59": "0,59 €/kWh"
-      }
+      },
+      "group": "Akku und Ladungen"
     },
     {
       "key": "logAc",
       "label": "AC-Ladungen auch aufzeichnen",
       "type": "bool",
-      "default": true
+      "default": true,
+      "group": "Akku und Ladungen"
     },
     {
-      "key": "battery",
-      "label": "Akku",
+      "key": "tempUnit",
+      "label": "Temperatureinheit",
       "type": "choice",
-      "default": "83.9",
+      "default": "c",
       "options": [
         [
-          "83.9",
-          "83,9 kWh (eDrive40, xDrive40, M50)"
+          "c",
+          "Celsius"
         ],
         [
-          "70.2",
-          "70,2 kWh (eDrive35)"
+          "f",
+          "Fahrenheit"
         ]
-      ]
+      ],
+      "group": "Anzeige und Einheiten"
+    },
+    {
+      "key": "theme",
+      "label": "Farbschema",
+      "type": "choice",
+      "default": "edrive",
+      "options": [
+        [
+          "edrive",
+          "eDrive Blau"
+        ],
+        [
+          "m_red",
+          "M Rot"
+        ],
+        [
+          "m_tricolour",
+          "M Tricolour"
+        ],
+        [
+          "ice",
+          "Eisweiß"
+        ],
+        [
+          "amber",
+          "Nacht-Bernstein"
+        ]
+      ],
+      "group": "Anzeige und Einheiten"
+    },
+    {
+      "key": "layout",
+      "label": "Bildschirmaufteilung",
+      "type": "choice",
+      "default": "full",
+      "options": [
+        [
+          "full",
+          "Vollbild"
+        ],
+        [
+          "standard",
+          "Standard"
+        ]
+      ],
+      "group": "Anzeige und Einheiten"
+    },
+    {
+      "key": "renderer",
+      "label": "Grafikmodus",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "GPU, 60 Bilder/s (Standard)"
+        ],
+        [
+          "software",
+          "Software"
+        ]
+      ],
+      "group": "Anzeige und Einheiten"
+    },
+    {
+      "key": "sample",
+      "label": "Messintervall beim Laden",
+      "type": "number",
+      "unit": "s",
+      "default": 2,
+      "steps": [
+        2,
+        5,
+        10
+      ],
+      "group": "Diagnose und Demo"
     },
     {
       "key": "signMode",
@@ -223,104 +336,15 @@
           "reversed",
           "Umgekehrt"
         ]
-      ]
-    },
-    {
-      "key": "tempUnit",
-      "label": "Temperatureinheit",
-      "type": "choice",
-      "default": "c",
-      "options": [
-        [
-          "c",
-          "Celsius"
-        ],
-        [
-          "f",
-          "Fahrenheit"
-        ]
-      ]
-    },
-    {
-      "key": "live",
-      "label": "Live auf iPhone und Apple Watch",
-      "type": "bool",
-      "default": false
-    },
-    {
-      "key": "liveEvery",
-      "label": "Live: beim Laden senden alle",
-      "type": "number",
-      "unit": "s",
-      "default": 15,
-      "steps": [
-        10,
-        15,
-        30,
-        60
-      ]
+      ],
+      "group": "Diagnose und Demo"
     },
     {
       "key": "diagPage",
-      "label": "Diagnoseseite (UDS-Antworten, Signale)",
+      "label": "Diagnoseseite anzeigen",
       "type": "bool",
-      "default": false
-    },
-    {
-      "key": "theme",
-      "label": "Farbschema",
-      "type": "choice",
-      "default": "m_tricolour",
-      "options": [
-        [
-          "m_red",
-          "M Rot"
-        ],
-        [
-          "m_tricolour",
-          "M Tricolour"
-        ],
-        [
-          "ice",
-          "Eisweiß"
-        ],
-        [
-          "amber",
-          "Nacht-Bernstein"
-        ]
-      ]
-    },
-    {
-      "key": "layout",
-      "label": "Bildschirmaufteilung",
-      "type": "choice",
-      "default": "full",
-      "options": [
-        [
-          "full",
-          "Vollbild"
-        ],
-        [
-          "standard",
-          "Standard"
-        ]
-      ]
-    },
-    {
-      "key": "renderer",
-      "label": "Darstellung",
-      "type": "choice",
-      "default": "auto",
-      "options": [
-        [
-          "auto",
-          "GPU, 60 Bilder/s (Standard)"
-        ],
-        [
-          "software",
-          "Software"
-        ]
-      ]
+      "default": false,
+      "group": "Diagnose und Demo"
     },
     {
       "key": "demo",
@@ -330,7 +354,7 @@
       "options": [
         [
           "auto",
-          "Automatisch"
+          "Automatisch bei fehlender Verbindung"
         ],
         [
           "on",
@@ -340,7 +364,8 @@
           "off",
           "Nie"
         ]
-      ]
+      ],
+      "group": "Diagnose und Demo"
     }
   ],
   "config": {

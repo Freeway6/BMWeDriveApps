@@ -507,6 +507,8 @@ function gear(cv, t, cx, baseY, g) {
  * marks: [{ y, color, label }], empty (text when there are no points) }.
  */
 function chart(cv, t, x, y, w, h, g) {
+    // [BMWeDriveApps] Larger axes, signed consumption, and a visible sample before a line is possible.
+    const size = g.axisSize || 16;
     const x0 = g.xMin || 0, x1 = g.xMax == null ? 1 : g.xMax, y0 = g.yMin || 0, y1 = g.yMax == null ? 1 : g.yMax;
     const pad = { l: g.padLeft == null ? 44 : g.padLeft, b: g.padBottom == null ? 26 : g.padBottom, r: g.padRight || 8, t: g.padTop || 8 };
     const px = x + pad.l, pw = w - pad.l - pad.r, py = y + pad.t, ph = h - pad.t - pad.b;
@@ -515,26 +517,37 @@ function chart(cv, t, x, y, w, h, g) {
     const yf = g.yFmt || ((v) => fmt(v, ys % 1 ? 1 : 0)), xf = g.xFmt || ((v) => fmt(v, xs % 1 ? 1 : 0));
     for (let v = y0; v <= y1 + 1e-9; v += ys) {
         cv.fillRect(px, Math.round(Y(v)), pw, 1, withAlpha(t.tick, v === y0 ? 0.6 : 0.25));
-        cv.text(yf(v), px - 8, Y(v) + 6, 16, t.dim, { align: 'right' });
+        cv.text(yf(v), px - 10, Y(v) + size * 0.34, size, t.dim, { align: 'right' });
     }
-    for (let v = x0; v <= x1 + 1e-9; v += xs) cv.text(xf(v) + (g.xUnit && v + xs > x1 + 1e-9 ? ' ' + g.xUnit : ''), X(v), py + ph + 20, 16, t.dim, { align: 'center' });
+    for (let v = x0; v <= x1 + 1e-9; v += xs) cv.text(xf(v) + (g.xUnit && v + xs > x1 + 1e-9 ? ' ' + g.xUnit : ''), X(v), py + ph + size + 8, size, t.dim, { align: 'center' });
     if (g.yUnit) cv.text(g.yUnit, px - 8, py - 2, 14, t.dim, { align: 'right', font: 'bold' });
     for (const m of g.marks || []) {
         cv.fillRect(px, Math.round(Y(m.y)), pw, 1, withAlpha(col(t, m.color, t.warn), 0.6));
-        if (m.label) cv.text(m.label, px + pw - 4, Y(m.y) - 5, 14, col(t, m.color, t.warn), { align: 'right' });
+        if (m.label) cv.text(m.label, px + pw - 4, Y(m.y) - 6, size, col(t, m.color, t.warn), { align: 'right' });
     }
     let any = false;
     cv.clip(px, py - 4, pw, ph + 8);
     for (const s of g.series || []) {
         const pts = (s.pts || []).filter((p) => isNum(p[0]) && isNum(p[1])).map((p) => [X(p[0]), Y(clamp(p[1], y0 - (y1 - y0) * 0.02, y1 + (y1 - y0) * 0.02))]);
-        if (pts.length < 2) continue;
+        if (!pts.length) continue;
         any = true;
         const c = col(t, s.color, t.accent);
-        if (s.fill) cv.fillUnder(pts, Y(y0), withAlpha(c, typeof s.fill === 'number' ? s.fill : 0.16));
+        if (pts.length === 1) { cv.circle(pts[0][0], pts[0][1], 5, c); continue; }
+        if (s.fill) cv.fillUnder(pts, Y(clamp(0, y0, y1)), withAlpha(c, typeof s.fill === 'number' ? s.fill : 0.16));
         if (s.dash) {
+            // [BMWeDriveApps] Dash lengths in logical pixels, independent of sample density.
+            // Carry the phase over each corner, including short segments of the 6 h history.
+            let phase = 0;
             for (let i = 1; i < pts.length; i++) {
-                const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
-                cv.line(ax, ay, ax + (bx - ax) * 0.5, ay + (by - ay) * 0.5, s.width || 2, c);
+                const [ax, ay] = pts[i - 1], dx = pts[i][0] - ax, dy = pts[i][1] - ay;
+                const len = Math.sqrt(dx * dx + dy * dy);
+                if (!isNum(len) || len <= 0) continue;
+                for (let d = -phase; d < len; d += 24) {
+                    if (d + 14 <= 0) continue;
+                    const a = Math.max(0, d) / len, b = Math.min(len, d + 14) / len;
+                    cv.line(ax + dx * a, ay + dy * a, ax + dx * b, ay + dy * b, s.width || 2, c);
+                }
+                phase = (phase + len) % 24;
             }
         } else cv.polyline(pts, s.width || 2.5, c);
     }
@@ -759,6 +772,35 @@ function header(cv, t, x, y, w, h, title, tabs, sel, badges, flat, compact) {
 }
 
 function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
+    // [BMWeDriveApps] iDrive 8 has its own strip below the car's status. Leave room for
+    // live badges on the right without moving the touch targets when a badge changes.
+    if (w >= 1900) {
+        const opt = { align: 'center', font: 'bold' }, size = w >= 2400 ? 30 : 25;
+        const labels = tabs.map((s) => localizeLabel(s));
+        const start = x + 70 + cv.textWidth(title, 38, { font: 'bold' });
+        const widths = tabWidths(cv, labels, size, opt, w >= 2400 ? 226 : 164, 82, x + w - start - 480, 28);
+        const edge = start + widths.reduce((a, b) => a + b, 0);
+        const badgesW = badges.reduce((a, b) => a + Math.max(147, cv.textWidth(b.text, 23, { font: 'bold', spacing: 1.5 }) + 42) + 17, 0);
+        if (edge + badgesW + 32 <= x + w) {
+            const c = t.sel || t.accent;
+            cv.fillRect(x, y, w, h, t.bg);
+            cv.text(title, x + 32, y + h / 2 + 13, 38, t.text, { font: 'bold' });
+            cv.fillRect(start - 12, y + 20, 2, h - 40, withAlpha(t.tick, 0.6));
+            let tx = start;
+            cv.tabRects = labels.map((label, i) => {
+                const bw = widths[i], on = i === sel, rect = { i, x: tx, y, w: bw, h };
+                if (on) {
+                    cv.gradientRect(tx, y, bw, h, [[0, withAlpha(c, 0)], [1, withAlpha(c, 0.28)]]);
+                    cv.fillRect(tx, y + h - 5, bw, 5, c);
+                }
+                cv.text(label, tx + bw / 2, y + h / 2 + size * 0.34, size, on ? t.text : t.dim, opt);
+                tx += bw;
+                return rect;
+            });
+            badgeRow(cv, t, x + w - 28, y + (h - 42) / 2, 42, 23, badges);
+            return x + w;
+        }
+    }
     const S = t.sel || t.accent, opt = { align: 'center', font: 'bold', spacing: 1.6 };
     const bopt = { align: 'center', font: 'bold', spacing: 1.5 };
     const names = (tabs || []).map((n) => upperText(n));
