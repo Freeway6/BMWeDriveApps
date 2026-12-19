@@ -142,16 +142,8 @@ class Settings {
         for (const s of this.schema) {
             if (s.aliases && Object.prototype.hasOwnProperty.call(s.aliases, this.values[s.key])) this.values[s.key] = s.aliases[this.values[s.key]];
         }
-        // one-time move of saved settings to the new default theme (M Tricolour); later choices are kept
-        const th = this.item('theme');
-        if (th && this.values._themeV !== 2) {
-            const saved = fs.existsSync(this.file);
-            this.values._themeV = 2;            // (a fresh install has the default: the mark is saved with its first setting)
-            if (saved) {
-                this.values.theme = th.default;
-                try { Settings.writeWhole(this.file, JSON.stringify(this.values, null, 1)); } catch (e) { /* read-only */ }
-            }
-        }
+        // [BMWeDriveApps] Keep the owner's theme even when an older settings file has no migration marker.
+        if (this.item('theme')) this.values._themeV = 2;
         // a setting with "reset": n in app.json goes back to its default once when n changes
         // (a new default reaches cars that saved the old one); later choices are kept
         let changed = false;
@@ -188,7 +180,11 @@ class Settings {
     numberText(s, v) {
         if (s.labels && s.labels[String(v)] !== undefined) return s.labels[String(v)];
         const u = s.unitBy && s.units ? s.units[this.values[s.unitBy]] : null;
-        if (u && typeof v === 'number') return Math.round(v * (u.mul || 1) + (u.add || 0)) + ' ' + u.unit;
+        if (u && typeof v === 'number') {
+            // [BMWeDriveApps] Short distances in miles have one decimal, like the page's selector.
+            const n = v * (u.mul || 1) + (u.add || 0);
+            return (u.decimals ? n.toFixed(u.decimals).replace('.', ',') : Math.round(n)) + ' ' + u.unit;
+        }
         return String(v) + (s.unit ? ' ' + s.unit : '');
     }
     /** Human text for the current value of a setting. */
@@ -534,6 +530,12 @@ class Widget {
 const settingsRows = [];
 function wireSettings(ctx) {
     const { ui, settings } = ctx;
+    // [BMWeDriveApps] Only iDrive 7 has a standard layout. Exclude the setting on iDrive 8.
+    const layout = settings.item('layout');
+    if (ui.id8 && layout && ui.comp('SET_LAYOUT')) {
+        layout.hidden = true;
+        ui.visible('SET_LAYOUT', false);
+    }
     // hidden settings (kept by the app itself, never on a screen) have no component to look up
     const schema = settings.schema.filter((s) => !s.hidden);
     // the settings screen, or an app's own menu screen that shows them ("settings": true)

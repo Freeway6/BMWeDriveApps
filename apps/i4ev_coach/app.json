@@ -2,7 +2,7 @@
   "id": "i4ev_coach",
   "title": "Effizienz-Coach",
   "description": "Dein echter Verbrauch aus der Energie des Akkus: jetzt gegen das, was dein Auto bei gleichem Tempo üblicherweise braucht, je Fahrt, und wie Tempo, Außentemperatur, Fahrmodus und Klima ihn verändern, mit der Reichweite bei deiner jetzigen Fahrweise",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "autostart": true,
   "vendor": "custom",
   "loggingId": "I4EF",
@@ -47,6 +47,10 @@
       "title": "Effizienz-Coach",
       "buttons": [
         [
+          "BTN_ACT",
+          "Fahrten"
+        ],
+        [
           "BTN_PAGE",
           "Nächste Seite"
         ],
@@ -64,7 +68,7 @@
   "settings": [
     {
       "key": "window",
-      "label": "Verbrauch jetzt: über die letzten",
+      "label": "Strecke für den aktuellen Verbrauch",
       "type": "number",
       "unit": "km",
       "default": 5,
@@ -72,39 +76,15 @@
         2,
         5,
         10
-      ]
-    },
-    {
-      "key": "distUnit",
-      "label": "Entfernungseinheit",
-      "type": "choice",
-      "default": "km",
-      "options": [
-        [
-          "km",
-          "km (kWh/100 km)"
-        ],
-        [
-          "mi",
-          "Meilen (mi/kWh)"
-        ]
-      ]
-    },
-    {
-      "key": "tempUnit",
-      "label": "Temperatureinheit",
-      "type": "choice",
-      "default": "c",
-      "options": [
-        [
-          "c",
-          "Celsius"
-        ],
-        [
-          "f",
-          "Fahrenheit"
-        ]
-      ]
+      ],
+      "unitBy": "distUnit",
+      "units": {
+        "mi": {
+          "unit": "mi",
+          "mul": 0.621371,
+          "decimals": 1
+        }
+      }
     },
     {
       "key": "battery",
@@ -123,29 +103,49 @@
       ]
     },
     {
-      "key": "sample",
-      "label": "Energie des Akkus lesen alle",
-      "type": "number",
-      "unit": "s",
-      "default": 10,
-      "steps": [
-        5,
-        10,
-        20
-      ]
+      "key": "distUnit",
+      "label": "Entfernungseinheit",
+      "type": "choice",
+      "default": "km",
+      "options": [
+        [
+          "km",
+          "km (kWh/100 km)"
+        ],
+        [
+          "mi",
+          "Meilen (mi/kWh)"
+        ]
+      ],
+      "group": "Anzeige und Einheiten"
     },
     {
-      "key": "diagPage",
-      "label": "Diagnoseseite (UDS-Antworten, Signale)",
-      "type": "bool",
-      "default": false
+      "key": "tempUnit",
+      "label": "Temperatureinheit",
+      "type": "choice",
+      "default": "c",
+      "options": [
+        [
+          "c",
+          "Celsius"
+        ],
+        [
+          "f",
+          "Fahrenheit"
+        ]
+      ],
+      "group": "Anzeige und Einheiten"
     },
     {
       "key": "theme",
       "label": "Farbschema",
       "type": "choice",
-      "default": "m_tricolour",
+      "default": "edrive",
       "options": [
+        [
+          "edrive",
+          "eDrive Blau"
+        ],
         [
           "m_red",
           "M Rot"
@@ -162,7 +162,8 @@
           "amber",
           "Nacht-Bernstein"
         ]
-      ]
+      ],
+      "group": "Anzeige und Einheiten"
     },
     {
       "key": "layout",
@@ -178,11 +179,12 @@
           "standard",
           "Standard"
         ]
-      ]
+      ],
+      "group": "Anzeige und Einheiten"
     },
     {
       "key": "renderer",
-      "label": "Darstellung",
+      "label": "Grafikmodus",
       "type": "choice",
       "default": "auto",
       "options": [
@@ -194,7 +196,28 @@
           "software",
           "Software"
         ]
-      ]
+      ],
+      "group": "Anzeige und Einheiten"
+    },
+    {
+      "key": "sample",
+      "label": "Messintervall für die Akkuenergie",
+      "type": "number",
+      "unit": "s",
+      "default": 10,
+      "steps": [
+        5,
+        10,
+        20
+      ],
+      "group": "Diagnose und Demo"
+    },
+    {
+      "key": "diagPage",
+      "label": "Diagnoseseite anzeigen",
+      "type": "bool",
+      "default": false,
+      "group": "Diagnose und Demo"
     },
     {
       "key": "demo",
@@ -204,7 +227,7 @@
       "options": [
         [
           "auto",
-          "Automatisch"
+          "Automatisch bei fehlender Verbindung"
         ],
         [
           "on",
@@ -214,7 +237,8 @@
           "off",
           "Nie"
         ]
-      ]
+      ],
+      "group": "Diagnose und Demo"
     }
   ],
   "config": {

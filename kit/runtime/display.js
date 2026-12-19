@@ -566,6 +566,9 @@ class Display {
     }
 
     layout() {
+        // [BMWeDriveApps] iDrive 8 always uses the full surface (see _place). A layout
+        // saved on iDrive 7 must not make ownable() add an extra HMI bar on iDrive 8.
+        if (geometryFor(this.gpu && this.gpu.screen) === HMI8) return 'full';
         const v = this.settings.get('layout') || 'full';
         return LAYOUTS.indexOf(v) >= 0 ? v : 'full';
     }

@@ -2,7 +2,7 @@
   "id": "i4ev_regen",
   "title": "Rekuperation",
   "description": "Was Bremsen und Rollenlassen zurückbringen: zurückgewonnene Energie je Fahrt und insgesamt, ihr Anteil am Verbrauch und die gewonnene Reichweite, und für jede Bremsung, wie viel der Bewegungsenergie zurück in den Akku ging, nach Bremsstärke",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "autostart": true,
   "vendor": "custom",
   "loggingId": "I4RG",
@@ -43,6 +43,10 @@
       "title": "Rekuperation",
       "buttons": [
         [
+          "BTN_ACT",
+          "Fahrten"
+        ],
+        [
           "BTN_PAGE",
           "Nächste Seite"
         ],
@@ -60,7 +64,7 @@
   "settings": [
     {
       "key": "mass",
-      "label": "Auto mit Insassen und Gepäck",
+      "label": "Fahrzeuggewicht mit Insassen und Gepäck",
       "type": "number",
       "unit": "kg",
       "default": 2365,
@@ -81,23 +85,6 @@
       ]
     },
     {
-      "key": "sample",
-      "label": "Akku beim Fahren lesen alle",
-      "type": "number",
-      "unit": "s",
-      "default": 1,
-      "steps": [
-        0.5,
-        1,
-        2
-      ],
-      "labels": {
-        "0.5": "0,5 s",
-        "1": "1 s",
-        "2": "2 s"
-      }
-    },
-    {
       "key": "distUnit",
       "label": "Entfernungseinheit",
       "type": "choice",
@@ -111,13 +98,96 @@
           "mi",
           "Meilen"
         ]
-      ]
+      ],
+      "group": "Anzeige und Einheiten"
+    },
+    {
+      "key": "theme",
+      "label": "Farbschema",
+      "type": "choice",
+      "default": "edrive",
+      "options": [
+        [
+          "edrive",
+          "eDrive Blau"
+        ],
+        [
+          "m_red",
+          "M Rot"
+        ],
+        [
+          "m_tricolour",
+          "M Tricolour"
+        ],
+        [
+          "ice",
+          "Eisweiß"
+        ],
+        [
+          "amber",
+          "Nacht-Bernstein"
+        ]
+      ],
+      "group": "Anzeige und Einheiten"
+    },
+    {
+      "key": "layout",
+      "label": "Bildschirmaufteilung",
+      "type": "choice",
+      "default": "full",
+      "options": [
+        [
+          "full",
+          "Vollbild"
+        ],
+        [
+          "standard",
+          "Standard"
+        ]
+      ],
+      "group": "Anzeige und Einheiten"
+    },
+    {
+      "key": "renderer",
+      "label": "Grafikmodus",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "GPU, 60 Bilder/s (Standard)"
+        ],
+        [
+          "software",
+          "Software"
+        ]
+      ],
+      "group": "Anzeige und Einheiten"
+    },
+    {
+      "key": "sample",
+      "label": "Messintervall beim Fahren",
+      "type": "number",
+      "unit": "s",
+      "default": 1,
+      "steps": [
+        0.5,
+        1,
+        2
+      ],
+      "labels": {
+        "0.5": "0,5 s",
+        "1": "1 s",
+        "2": "2 s"
+      },
+      "group": "Diagnose und Demo"
     },
     {
       "key": "diagPage",
-      "label": "Diagnoseseite (UDS-Antworten, Signale)",
+      "label": "Diagnoseseite anzeigen",
       "type": "bool",
-      "default": false
+      "default": false,
+      "group": "Diagnose und Demo"
     },
     {
       "key": "signMode",
@@ -140,63 +210,8 @@
       ],
       "when": {
         "diagPage": true
-      }
-    },
-    {
-      "key": "theme",
-      "label": "Farbschema",
-      "type": "choice",
-      "default": "m_tricolour",
-      "options": [
-        [
-          "m_red",
-          "M Rot"
-        ],
-        [
-          "m_tricolour",
-          "M Tricolour"
-        ],
-        [
-          "ice",
-          "Eisweiß"
-        ],
-        [
-          "amber",
-          "Nacht-Bernstein"
-        ]
-      ]
-    },
-    {
-      "key": "layout",
-      "label": "Bildschirmaufteilung",
-      "type": "choice",
-      "default": "full",
-      "options": [
-        [
-          "full",
-          "Vollbild"
-        ],
-        [
-          "standard",
-          "Standard"
-        ]
-      ]
-    },
-    {
-      "key": "renderer",
-      "label": "Darstellung",
-      "type": "choice",
-      "default": "auto",
-      "options": [
-        [
-          "auto",
-          "GPU, 60 Bilder/s (Standard)"
-        ],
-        [
-          "software",
-          "Software"
-        ]
-      ]
+      },
+      "group": "Diagnose und Demo"
     },
     {
       "key": "demo",
@@ -206,7 +221,7 @@
       "options": [
         [
           "auto",
-          "Automatisch"
+          "Automatisch bei fehlender Verbindung"
         ],
         [
           "on",
@@ -216,7 +231,8 @@
           "off",
           "Nie"
         ]
-      ]
+      ],
+      "group": "Diagnose und Demo"
     }
   ],
   "config": {
