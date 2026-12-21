@@ -26,7 +26,7 @@ const G = require('./kit/gauges');
 const { Hv } = require('./ev_hv');
 const { watchCar } = require('./ev_signals');
 const C = require('./ev_core');
-const { ChargeTracker, between, span, reference, DC_KW } = require('./ev_charge');
+const { ChargeTracker, usableSoc, curveSoc, between, span, reference, DC_KW } = require('./ev_charge');
 const { DemoCharge, demoSessions } = require('./ev_demo');
 const M = require('./ev_model');
 const U = require('./ev_ui');
@@ -52,8 +52,8 @@ function engine(env) {
     const hv = new Hv(env.signals, log, spec.config && spec.config.hv);
     hv.usePick(st.pick);
     const live = watchCar(env.signals, log, ['speed', 'env', 'cond', 'eff', 'lsc']);
-    const now = { kwIn: null, v: null, a: null, soc: null, temp: null, energy: null, t: 0, socT: 0 };
-    let visible = false, drawnT = 0, stopped = false, leftSince = 0, lastIdle = 0, lastSoc = 0, lastTemp = 0, lastEnergy = 0, resumed = false, gridDirty = false;
+    const now = { kwIn: null, v: null, a: null, soc: null, socSource: null, bms: null, temp: null, energy: null, t: 0, socT: 0 };
+    let visible = false, drawnT = 0, diagnose = false, stopped = false, leftSince = 0, lastIdle = 0, lastTemp = 0, resumed = false, gridDirty = false;
     let wake = null;
     // the screen is up: the kit says so, or it was drawn just now (whoever looks at it is in the car: read, left or not)
     const shown = () => visible || Date.now() - drawnT < SHOWN_MS;
@@ -87,6 +87,30 @@ function engine(env) {
         return null;
     };
 
+    // Both kWh values must come from the same reply. The direct BMS percentage can differ
+    // from the usable charge shown in the instrument cluster, even at the same instant.
+    async function readLevel() {
+        const energy = await hv.group('energy'), usable = usableSoc(energy);
+        const value = usable === null ? await hv.value('soc') : usable;
+        const valid = isNum(value) && value >= 0 && value <= 100;
+        const source = !valid ? null : usable === null ? 'bms' : 'energy';
+        if (source !== now.socSource) hv.trendW = null; // a change of scale is not a change of current direction
+        now.socSource = source;
+        now.soc = valid ? value : null;
+        now.energy = usable === null ? null : energy;
+        if (valid) now.socT = Date.now();
+        // Only Diagnostics needs a second read to compare the raw percentage with the usable one.
+        now.bms = null;
+        if (diagnose && shown() && usable !== null) now.bms = await hv.value('soc');
+    }
+
+    // Power and temperature can still update when the charge level has stopped updating.
+    function current(t) {
+        const age = t - now.socT;
+        if (hv.available && age >= 0 && age <= U.STALE_MS) return now;
+        return Object.assign({}, now, { soc: null, socSource: null, bms: null, energy: null });
+    }
+
     async function read(open) {
         const p = await hv.power(true, open ? 6000 : 0), t = Date.now();
         if (p) {
@@ -95,30 +119,32 @@ function engine(env) {
             now.kwIn = -p.kw; now.v = p.v; now.a = p.a; now.t = t;
         }
         // the charge level: every read while the screen is up or no charge goes on, else every 10 s
-        if (!open || shown() || t - lastSoc > 10000) { const s = await hv.value('soc'); if (s !== null) { now.soc = s; now.socT = Date.now(); lastSoc = t; } }
+        if (!open || shown() || !isNum(now.soc) || t < now.socT || t - now.socT >= 10000) await readLevel();
         if (t - lastTemp > (open ? 20000 : 60000)) { const g = await hv.group('temp'); if (g) { now.temp = g; lastTemp = t; } }
-        if (!now.energy || t - lastEnergy > (open ? 60000 : 300000)) { const e = await hv.group('energy'); if (e) { now.energy = e; lastEnergy = t; } }
+        const level = current(Date.now());
         // the current's direction from the charge level going up or down (an AC charge, the car's own draw): vote()
         // above learns it only from a DC charge or a long drive, and a wrong one hides every AC charge
         if (p) {
-            const s = hv.learnTrend(p, now.soc, now.energy && now.energy.cap, t);
+            const s = hv.learnTrend(p, level.soc, level.energy && level.energy.cap, t);
             if (s) { st.sign = s; store.save(true); now.kwIn = -p.kw; }
         }
-        if (!resumed && now.soc !== null) {
+        if (!resumed && level.soc !== null) {
             resumed = true;
-            if (tracker.resume(t, now.soc)) log.info('a charge the head unit slept through: closed at ' + G.fmt(now.soc, 1) + ' %');
+            const soc = curveSoc(tracker.open, level);
+            if (tracker.resume(t, soc)) log.info('a charge the head unit slept through: closed at ' + G.fmt(soc, 1) + ' %');
         }
         if (!p) return;
         const T = cellT();
-        const ev = tracker.sample({ t, kwIn: now.kwIn, soc: now.soc, cellT: T, cellTmax: now.temp && now.temp.max, speed: live.speed,
-            stored: now.energy && now.energy.stored });
+        const ev = tracker.sample({ t, kwIn: now.kwIn, soc: level.soc, socSource: level.socSource, cellT: T, cellTmax: now.temp && now.temp.max, speed: live.speed,
+            stored: level.energy && level.energy.stored });
         const o = tracker.open;
         if (ev === 'start' && o) {
             const odo = await hv.value('odo'), dc = await hv.value('dcPlug');
             if (odo !== null) o.odo = odo;
             if (dc === 1) o.dc = true;
         }
-        if (o && now.kwIn > 15 && isNum(now.soc) && isNum(T) && M.learn(st.grid, now.soc, T, now.kwIn)) gridDirty = true;
+        const soc = curveSoc(o, level);
+        if (o && now.kwIn > 15 && isNum(soc) && isNum(T) && M.learn(st.grid, soc, T, now.kwIn)) gridDirty = true;
         if (o) store.save(false, 30000);
         if (gridDirty && (!o || Math.random() < 0.05)) share();
     }
@@ -131,8 +157,10 @@ function engine(env) {
         price: { DC: settings.get('priceDc'), AC: settings.get('priceAc') }, loss: LOSS });
     function liveTick(t) {
         if (!link.enabled() || demoOn() || !hv.available) return;
-        const v = { st, open: st.open, now, cellT: cellT(), link: hv.available }, o = st.open;
-        if (liveNow || t - liveStateAt >= (o ? Math.max(5, settings.get('liveEvery') || 15) * 1000 : IDLE_LIVE_MS)) {
+        const v = { st, open: st.open, now: current(t), cellT: cellT(), link: hv.available }, o = st.open;
+        // A new timestamp tells the phone it has a new observation. Wait for a real reading.
+        const hasLevel = isNum(curveSoc(o, v.now));
+        if (hasLevel && (liveNow || t - liveStateAt >= (o ? Math.max(5, settings.get('liveEvery') || 15) * 1000 : IDLE_LIVE_MS))) {
             link.put('state', D.stateDoc(v, liveOpts(t)));
             liveStateAt = t;
         }
@@ -143,7 +171,7 @@ function engine(env) {
             liveCurveKey = key;
             liveCurveAt = t;
         }
-        liveNow = false;
+        liveNow = liveNow && !hasLevel;
     }
 
     const sleep = (ms) => new Promise((res) => { const tm = setTimeout(() => { wake = null; res(); }, ms); wake = () => { clearTimeout(tm); wake = null; res(); }; });
@@ -173,7 +201,7 @@ function engine(env) {
 
     /* ---------- demo: a DC charge going on for 14 minutes, and the charges before it ---------- */
     let demo = null;
-    const demoOn = () => settings.get('demo') === 'on' || (settings.get('demo') === 'auto' && !hv.available && !now.t);
+    const demoOn = () => settings.get('demo') === 'on' || (settings.get('demo') === 'auto' && !hv.available && !now.t && !now.socT);
     function demoTick() {
         if (!demo) {
             const st0 = { sessions: demoSessions(9), open: null, grid: {}, pinned: null };
@@ -191,7 +219,7 @@ function engine(env) {
         ok: true, hv, live, st, store, settings, link,
         setVisible(v) { visible = v; if (v && wake) wake(); },
         /** A frame was drawn: the screen is up (also when the kit has not said so); after a pause, read now. */
-        drawn() { const was = shown(); drawnT = Date.now(); if (!was && wake) wake(); },
+        drawn(diag) { const was = shown(); drawnT = Date.now(); diagnose = !!diag; if (!was && wake) wake(); },
         shown,
         /** Live: send the state and curve now (button), a new pairing (button, twice). */
         liveSend() { liveNow = true; liveCurveKey = ''; if (wake) wake(); },
@@ -199,7 +227,7 @@ function engine(env) {
         /** What the screens show: the real recorder's, or the demo's. */
         view() {
             if (demoOn()) { if (!demo) demoTick(); return { demo: true, st: demo.st, open: demo.st.open, now: demo.now, link: true }; }
-            return { demo: false, st, open: st.open, now, link: hv.available, cellT: cellT(), left: !!leftSince, readT: hv.lastOk };
+            return { demo: false, st, open: st.open, now: current(Date.now()), link: hv.available, cellT: cellT(), left: !!leftSince, readT: hv.lastOk };
         },
         pin(id) { const s = demoOn() && demo ? demo.st : st; s.pinned = s.pinned === id ? null : id; store.save(true); },
         stop() { stopped = true; link.stop(); if (wake) wake(); },
@@ -253,25 +281,27 @@ function startUi(ctx, eng) {
     function drawLive(cv, t, v) {
         const o = v.open, n = v.now || {}, list = v.st.sessions, last = list[list.length - 1];
         const pc = U.cols(cv, [[740, 2], [788, 3]]);
-        const target = Number(settings.get('target')), fresh = U.fresh(v);
+        const target = Number(settings.get('target'));
+        const fresh = U.fresh({ demo: v.demo, link: v.link, readT: n.socT });
         const kw = isNum(n.kwIn) && Date.now() - (n.t || 0) < 30000 ? n.kwIn : null;
-        const soc = isNum(n.soc) ? n.soc : o && o.soc1;
+        const soc = n.soc, onCurve = curveSoc(o, n), fallback = n.socSource === 'bms';
         const cT = isNum(v.cellT) ? v.cellT : n.temp && n.temp.min;
         const cells = n.temp && isNum(n.temp.max) && isNum(cT) ? F(T(cT), 0) + '–' + fmtT(n.temp.max) : fmtT(cT);
         const kind = o && (o.dc || o.peak > DC_KW ? 'DC' : 'AC');
         const title = o ? kind + '-Ladung' : isNum(soc) ? 'Akku' : 'Ladestand';
         const r = U.panel(cv, t, pc[0], title);
-        if (fresh) U.heading(cv, t, r, fresh[0], fresh[1] ? t.warn : t.dim);
+        if (fresh && !isNum(soc)) U.heading(cv, t, r, 'Ladestand fehlt', t.warn);
+        else if (fresh) U.heading(cv, t, r, (fallback ? 'Ersatzwert  ·  ' : '') + fresh[0], fallback || fresh[1] ? t.warn : t.dim);
         else if (o) U.heading(cv, t, r, 'Seit ' + C.when(o.t0) + ' Uhr');
-        const side = U.dial(cv, t, r, { min: 0, max: 100, value: soc, text: F(soc, 1), unit: '%', label: 'Ladestand',
-            mark: target, color: o ? U.GO : t.link, detail: 'Ziel ' + target + ' %' });
+        const side = U.dial(cv, t, r, { min: 0, max: 100, value: soc, text: F(soc, 1), unit: '%', label: fallback ? 'BMS-Ladestand' : 'Ladestand',
+            mark: target, color: fallback ? t.warn : o ? U.GO : t.link, detail: 'Ziel ' + target + ' %' });
         const x = side.x, w = side.w, y = r.y;
         let fc = null;
         if (o) {
-            if (isNum(kw) && isNum(soc)) {
-                fc = D.forecast(soc, cT, kw, { battery: settings.get('battery'), grid: v.st.grid, peak: o.peak, ac: kind === 'AC' });
+            if (isNum(kw) && isNum(onCurve)) {
+                fc = D.forecast(onCurve, cT, kw, { battery: settings.get('battery'), usable: n.energy && n.energy.cap, grid: v.st.grid, peak: o.peak, ac: kind === 'AC' });
             }
-            const eta = D.minutesTo(fc, target), reached = isNum(soc) && soc >= target;
+            const eta = D.minutesTo(fc, target), reached = isNum(onCurve) && onCurve >= target;
             cv.text('Ladeleistung', x, y + 100, 26, t.dim);
             U.big(cv, t, x, y + 185, w, isNum(kw) ? F(Math.max(0, kw), kind === 'AC' ? 1 : 0) : '--', 'kW', 94, U.GO);
             const end = isNum(eta) && !reached ? '  ·  ca. ' + C.when(Date.now() + eta * 60000) + ' Uhr' : '';
@@ -300,7 +330,7 @@ function startUi(ctx, eng) {
         }
         const ref = comparison(v, s), own = curvePts(s), prev = curvePts(ref);
         const rest = fc ? fc.map((p) => [p[1], p[2]]) : [];
-        const point = isNum(kw) && isNum(soc) && o ? [soc, Math.max(0, kw), U.GO] : null;
+        const point = isNum(kw) && isNum(onCurve) && o ? [onCurve, Math.max(0, kw), U.GO] : null;
         if (point) own.push(point);
         U.heading(cv, t, q, o ? 'Start bei ' + U.num(o.soc0, 1, '%') : s.kind + '  ·  ' + C.when(s.t0));
         U.legend(cv, t, q.x + 24, q.y + 91, q.w - 52, [['Leistung (kW)', U.GO], ref && ['Referenz ' + C.when(ref.t0), t.dim], rest.length > 1 && ['Prognose', t.link, true]]);
@@ -463,8 +493,9 @@ function startUi(ctx, eng) {
     }
 
     function render() {
-        if (eng.drawn) eng.drawn();
-        const t = U.theme(ctx.theme()), cv = ctx.canvas(W, H).clear(t.bg), v = eng.view(), p = pg.page();
+        const p = pg.page();
+        if (eng.drawn) eng.drawn(p === 'diag' && !ctx.display.sheet);
+        const t = U.theme(ctx.theme()), cv = ctx.canvas(W, H).clear(t.bg), v = eng.view();
         if (lastDemo !== v.demo) { selected = null; pg.seek('log', 0); lastDemo = v.demo; }
         if (p !== 'phone' || ctx.display.sheet) hideCode();
         if (p === 'live') drawLive(cv, t, v);
@@ -472,10 +503,15 @@ function startUi(ctx, eng) {
         else if (p === 'log') drawLog(cv, t, v);
         else if (p === 'phone') drawPhone(cv, t, v);
         else {
+            const n = v.now, e = n.energy;
+            let level = U.num(n.soc, 2, '%');
+            if (e) level += '  ·  ' + F(e.stored, 2) + ' von ' + F(e.cap, 2) + ' kWh';
+            if (isNum(n.bms)) level += '  ·  BMS ' + U.num(n.bms, 2, '%');
+            else if (n.socSource === 'bms') level += '  ·  BMS-Ersatzwert';
             U.diagPage(cv, t, pg, eng.hv, eng.live, [['Gelernte Felder', String(Object.keys(v.st.grid || {}).length)], ['Tempo', U.num(eng.live.speed, 1, 'km/h')],
                 ['Fahrzeugzustand', (eng.live.cond == null ? '--' : String(eng.live.cond)) + (v.left ? '  (abgestellt, ohne Bildschirm 10 min gelesen)' : '')],
                 ['Akku jetzt', U.flow(v.now && isNum(v.now.kwIn) ? v.now.kwIn : null) + (v.now && isNum(v.now.v) ? '   ' + F(v.now.v, 1) + ' V  ' + F(v.now.a, 2) + ' A' : '')],
-                ['Zuletzt gelesen', U.fresh(v) ? U.fresh(v)[0] : '--']]);
+                ['Ladestand jetzt', level], ['Zuletzt gelesen', U.fresh(v) ? U.fresh(v)[0] : '--']]);
             pg.command('BTN_PIN', 'Jetzt', () => pg.turn(0));
         }
         const charging = v.open && isNum(v.now.kwIn) && v.now.kwIn > 0.4 && Date.now() - v.now.t < 30000;

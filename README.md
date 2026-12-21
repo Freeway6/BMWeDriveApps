@@ -41,18 +41,18 @@ Demodaten** die Option **Nie**. Ein Doppelstrich steht für einen fehlenden oder
 
 ## Stand
 
-- Frühere Versionen liefen auf einem i4 mit iDrive 8. Die überarbeitete Oberfläche (Ladekurve 0.5.0,
+- Frühere Versionen liefen auf einem i4 mit iDrive 8. Die überarbeitete Oberfläche (Ladekurve 0.5.1,
   Effizienz-Coach 0.4.1, Vorkonditionierung und Rekuperation 0.4.0) wurde im Simulator geprüft.
   Der Test dieser Versionen auf der Headunit steht aus.
 - **Die DIDs** des Batteriesteuergeräts (SME, `0x07`) stammen aus Mitschnitten bei [OBDb](https://github.com/OBDb),
   inzwischen auch vom i4 ([BMW-i4](https://github.com/OBDb/BMW-i4)):
-  - Ladestand `E5CE`, Spannung `E54D`, Strom `E561`, Energie `E5C7`, Zelltemperaturen `DDC0`, Zellspannungen
+  - BMS-Ladestand `E5CE`, Spannung `E54D`, Strom `E561`, Energie `E5C7`, Zelltemperaturen `DDC0`, Zellspannungen
     `DDBF`, DC-Stecker `DEF7` – genau die, die die Apps fragen.
   - Den Strom `E561` liest OBDb beim i4 und iX nur aus seinen letzten zwei Bytes (16 Bit, höchstens 327 A), beim
     iX3 als einen 32-Bit-Wert. Die Apps kommen mit beidem zurecht.
   - Die Stromrichtung lernen die Apps selbst: daraus, ob der Ladestand steigt oder fällt.
 - **Getestet:**
-  - 29 Logiktests in `node test/run.js`, darunter der UDS-Weg gegen ein simuliertes Batteriesteuergerät der 5. und 4. Generation, Live-Verbrauch und Messausfälle im Coach, der Live-Weg zum iPhone (Verschlüsselung, Namensauflösung über das Uplink, TLS, Relay) und die Breite der Seiten auf iDrive 8,
+  - 32 Logiktests in `node test/run.js`, darunter der UDS-Weg gegen ein simuliertes Batteriesteuergerät der 5. und 4. Generation, abweichende Ladestände und Messausfälle, Live-Verbrauch im Coach, der Live-Weg zum iPhone (Verschlüsselung, Namensauflösung über das Uplink, TLS, Relay) und die Breite der Seiten auf iDrive 8,
   - die Ladekurve gegen ein simuliertes i4 (`node tools/sim_charge.js`): das Auto meldet „abgestellt“, obwohl jemand
     drin sitzt; AC-Laden mit andersherum gezähltem Strom; DC mit über 327 A;
   - 6 Tests des Relays in `node relay/test/run.mjs`;
@@ -60,9 +60,21 @@ Demodaten** die Option **Nie**. Ein Doppelstrich steht für einen fehlenden oder
   - die Vorschau mit und ohne Demodaten als PNG (`tools/preview.sh`) und auf den simulierten Displays von iDrive 8 und iDrive 7 (`tools/screens.sh`),
   - eine Prüfung auf Syntax, die die Headunit (Node 8.16) nicht kennt (`tools/check_node8.sh`).
 
-**Sind die Werte live?** Auf der Seite **Jetzt** der Ladekurve steht oben rechts, wann die App zuletzt gelesen hat
-(„gelesen vor 2 s“); bei offener Seite liest sie alle paar Sekunden. Steht dort gelb „seit … keine Werte“, antwortet
-das Batteriesteuergerät nicht. Dann unter **Einstellungen → Diagnose und Demo** die **Diagnoseseite** einschalten. Sie zeigt jede
+**Welchen Ladestand zeigt die Ladekurve?** Unter **Jetzt** berechnet die App den nutzbaren Anteil aus
+gespeicherter Energie und nutzbarer Kapazität derselben Batterieantwort (`E5C7`). Bei 56,49 von 80,70 kWh
+ergibt das 70,0 %. Auch neue Ladekurven und die Zeit bis zum Ladeziel verwenden diesen Wert.
+Die Berechnung nähert die Anzeige im Kombiinstrument an. Der interne Prozentwert des Batteriemanagements
+(BMS) kann davon abweichen, wie ein [Messbeispiel vom i4](https://github.com/SenseiIssei/Caruspex/issues/117#issuecomment-7673661996) zeigt.
+
+**Was passiert bei fehlenden Daten?** Die Zeitangabe unter **Jetzt** bezieht sich auf den Ladestand.
+Fehlt ein plausibles Wertepaar, erscheint der **BMS-Ladestand** als gelber Ersatzwert. Bei einer laufenden
+Kurve auf Basis der Energiedaten pausiert dann die Prognose. Liegen die Energiedaten erst nach Ladestart
+vor, beginnt die Kurve beim ersten nutzbaren Messwert und die Ladung gilt als unvollständig.
+Fehlen beide Quellen oder ist der Messwert älter als 15 Sekunden, zeigt die App „--“.
+Die Aufzeichnung der geladenen kWh läuft bei gültiger Leistung weiter.
+
+Unter **Einstellungen → Diagnose und Demo** lässt sich die **Diagnoseseite** einschalten. Die Zeile
+**Ladestand jetzt** zeigt die Berechnung und, sofern verfügbar, den BMS-Wert zum Vergleich. Die Seite zeigt auch jede
 UDS-Antwort mit Rohbytes, Wert oder Fehler, dazu den Fahrzeugzustand und wann zuletzt gelesen wurde. Wenn ein Wert
 fehlt oder unplausibel ist, lassen sich DIDs und Skalierung pro App in `apps/<id>/app.json` unter `config.hv`
 anpassen (Vorlage und alle Kandidaten: `lib/ev_hv.js`, `DEFAULTS`).
@@ -85,8 +97,8 @@ langsamer (PNG, etwa 2 Bilder/s).
 ## Wie die Apps lesen
 
 - **Batterie** (UDS am Batteriesteuergerät `0x07`; Kandidaten in dieser Reihenfolge):
-  - Ladestand `E5CE` (sonst `DDBC`);
-  - Energie gespeichert/nutzbar `E5C7`;
+  - gespeicherte Energie und nutzbare Kapazität `E5C7` (Grundlage des Ladestands in der Ladekurve),
+  - BMS-Ladestand `E5CE` (sonst `DDBC`, in der Ladekurve als Ersatzwert und zur Diagnose),
   - Spannung `E54D` (sonst `DD68`/`DDB4`);
   - Strom `E561` (sonst `DD69`);
   - Zelltemperaturen `DDC0`;

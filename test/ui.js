@@ -24,7 +24,8 @@ function view(name, dir) {
     if (name === 'charge') {
         v.st.sessions = Array.from({ length: 14 }, (_, i) => charge(i));
         v.open = charge(15);
-        v.now = { t: now, kwIn: 11, soc: 44, temp: { min: 20, max: 24 } };
+        v.now = { t: now, kwIn: 11, soc: 70, socT: now, socSource: 'energy', bms: 73, energy: { stored: 56.49, cap: 80.70 }, temp: { min: 20, max: 24 } };
+        v.open.socSource = 'energy';
     } else if (name === 'precond') {
         v.cells = { min: 18, max: 22 };
         v.soc = 22;
@@ -176,6 +177,11 @@ async function start(name) {
     assert(display.pageScroll, 'diagnostic list');
     await target('next');
     assert(has('Zuletzt gelesen'));
+    if (name === 'charge') {
+        assert.strictEqual(overview, true, 'read both charge levels only in Diagnostics');
+        assert(has('Ladestand jetzt') && has('70,00 %  ·  56,49 von 80,70 kWh  ·  BMS 73,00 %'));
+        check();
+    }
     await target('prev');
     settings.set('diagPage', false);
     await render();
@@ -243,12 +249,26 @@ async function start(name) {
 
     await tab(0);
     if (name === 'charge') {
-        assert(has('AC-Ladung') && has('Prognose'));
+        assert.strictEqual(overview, false);
+        assert(has('AC-Ladung') && has('Prognose') && has('70,0'));
+        const measured = v.now;
+        v.now = { t: now, kwIn: 11, soc: 81, socT: now, socSource: 'bms' };
+        await render();
+        check();
+        assert(has('BMS-Ladestand') && has('81,0') && words.some((s) => /^Ersatzwert/.test(s)));
+        assert(has('Keine Prognose') && !has('Ziel erreicht'), 'no target crossing on a different scale');
+        v.now = { t: now, kwIn: 11, soc: null };
+        await render();
+        check();
+        assert(has('Ladestand fehlt') && has('--') && !has('44,0'), 'do not reuse the previous session value');
+        assert(has('Keine Prognose') && !has('Prognose'));
+        v.now = measured;
         v.now.kwIn = 0;
         await render();
         assert(!has('Prognose'));
         v.open = null;
         await render();
+        assert(has('70,0') && has('Lädt nicht'), 'same charge level when parked');
         await target('last');
         assert(has('1 von 15'));
         settings.set('live', true);

@@ -51,6 +51,19 @@ test('model: a learned band raises the prior where the car did more', () => {
 });
 
 /* ---------------- ev_charge ---------------- */
+test('charge: usable charge is a percentage of the capacity in the same SME reply', () => {
+    const { usableSoc } = L('ev_charge');
+    assert.strictEqual(usableSoc({ stored: 56.49, cap: 80.70 }), 70);
+    assert.strictEqual(usableSoc({ stored: 23.15, cap: 70.44 }), 32.86);
+    assert.strictEqual(usableSoc({ stored: 0, cap: 66 }), 0);
+    assert.strictEqual(usableSoc({ stored: 66, cap: 66 }), 100);
+    for (const energy of [null, {}, { stored: 56 }, { cap: 80 }, { stored: NaN, cap: 70 },
+        { stored: 0, cap: 0 }, { stored: 1, cap: 2 }, { stored: 50, cap: Infinity },
+        { stored: -1, cap: 70 }, { stored: 71, cap: 70 }]) {
+        assert.strictEqual(usableSoc(energy), null, JSON.stringify(energy));
+    }
+});
+
 function charge(tr, from, to, cellT, startT, stepS) {
     const { DemoCharge } = L('ev_demo');
     const c = new DemoCharge({ soc0: from, cellT, charger: 200 });
@@ -63,6 +76,26 @@ function charge(tr, from, to, cellT, startT, stepS) {
     }
     return t;
 }
+test('charge: energy becomes available after starting on the BMS fallback', () => {
+    const { ChargeTracker } = L('ev_charge');
+    const tr = new ChargeTracker({});
+    tr.sample({ t: 1000, kwIn: 100, soc: 79.9, socSource: 'bms' });
+    tr.sample({ t: 6000, kwIn: 95, soc: 80.1, socSource: 'bms' });
+    const o = tr.open;
+    assert.ok(o.cross['80']);
+    const kwh = o.kwh;
+    tr.sample({ t: 11000, kwIn: 90, soc: 77.3, socSource: 'energy' });
+    assert(o.partial && o.kwh > kwh, 'power integration survives a source change');
+    assert.strictEqual(o.soc0, null, 'usable start level unknown');
+    assert.strictEqual(o.peakSoc, null, 'no peak at an unrelated charge level');
+    assert.strictEqual(o.cross['80'], undefined);
+    assert.deepStrictEqual(o.points.map((p) => [p[1], p[2]]), [[null, 100], [77.3, 90]]);
+    const gap = new ChargeTracker({});
+    gap.sample({ t: 1000, kwIn: 100, soc: null });
+    gap.sample({ t: 6000, kwIn: 90, soc: 70, socSource: 'energy' });
+    assert(gap.open.partial && gap.open.soc0 === null && gap.open.soc1 === 70);
+});
+
 test('charge: a DC charge is found, measured and closed when the power stops', () => {
     const { ChargeTracker, between, span } = L('ev_charge');
     const st = {}, closed = [];
@@ -236,17 +269,109 @@ function fakeSignals(table) {
 const be = (v, n) => { const out = []; let x = v < 0 ? v + Math.pow(2, 8 * n) : v; for (let i = 0; i < n; i++) { out.unshift(x & 0xFF); x = Math.floor(x / 256); } return out; };
 const quiet = { info() {}, warn() {}, error() {} };
 
-test('coach: power on the overview only, separate from the trip recorder', async () => {
-    // Load the app's actual background function without the head unit SDK.
-    const app = path.join(ROOT, 'apps', 'i4ev_coach'), mgu = path.join(STAGE, 'kit', 'mgu.js');
+// Load the app's actual background function without the head unit SDK.
+function loadApp(name) {
+    const app = path.join(ROOT, 'apps', 'i4ev_' + name), mgu = path.join(STAGE, 'kit', 'mgu.js');
     const spec = require(path.join(app, 'app.json')), values = {};
     spec.settings.forEach((s) => { values[s.key] = s.default; });
     values.demo = 'off';
-    let impl, speed, change, offset = 0;
-    const settings = { get: (k) => values[k], onChange: (fn) => { change = fn; } };
-    fs.copyFileSync(path.join(app, 'main.js'), path.join(STAGE, 'coach-main.js'));
+    let impl;
+    fs.copyFileSync(path.join(app, 'main.js'), path.join(STAGE, name + '-main.js'));
     require.cache[mgu] = { loaded: true, exports: { run: (x) => { impl = x; } } };
-    try { L('coach-main'); } finally { delete require.cache[mgu]; }
+    try { L(name + '-main'); } finally { delete require.cache[mgu]; }
+    return { spec, values, impl };
+}
+
+test('charge: 73 % BMS vs 70 % usable, fallback, signal loss and recovery on the live recorder', async () => {
+    const { spec, values, impl } = loadApp('charge');
+    const C = L('ev_core'), D = L('ev_livedoc'), write = C.writeJson;
+    const settings = { get: (k) => values[k], onChange() {} };
+    const energy = (stored) => be(stored + 5000, 2).concat(be(13070, 2)); // 80.70 kWh usable
+    const table = { '7:E5C7': energy(5649), '7:E5CE': be(7300, 2), '7:E54D': be(38000, 2),
+        '7:E561': be(-200, 4), '7:DDC0': be(2000, 2).concat(be(2200, 2), be(2100, 2)) };
+    const dataDir = tmpDir(), realNow = Date.now, sent = [];
+    let eng, offset = 0;
+    Date.now = () => realNow() + offset;
+    const read = async (done, ms) => {
+        offset += ms || 2500;
+        eng.setVisible(true);
+        assert(await until(done), 'expected recorder update at +' + offset + ' ms');
+    };
+    try {
+        C.writeJson = () => {}; // leave the shared preconditioning grid untouched
+        eng = impl.background({ settings, spec, signals: fakeSignals(table), dataDir, log: quiet });
+        eng.link.enabled = () => true;
+        eng.link.put = (slot, doc) => { if (slot === 'state') sent.push(doc); };
+        eng.setVisible(true);
+        assert(await until(() => eng.hv.last.temp));
+        const now = () => eng.view().now;
+        assert.strictEqual(now().soc, 70);
+        assert.strictEqual(sent[0].soc, 70, 'same level sent to the phone');
+        assert.strictEqual(now().socSource, 'energy');
+        assert.strictEqual(eng.hv.last.soc, undefined, 'no second read on the live page');
+        eng.drawn(true);
+        await read(() => eng.hv.last.soc);
+        assert.strictEqual(eng.hv.last.soc.v, 73, 'raw value available in Diagnostics');
+        assert.strictEqual(now().bms, 73);
+        assert.strictEqual(now().soc, 70, 'Diagnostics does not change the live source');
+        eng.drawn(false);
+        table['7:E5C7'] = be(10649, 2);
+        await read(() => now().socSource === 'bms');
+        assert.strictEqual(now().soc, 73);
+        assert.strictEqual(now().energy, null, 'short reply cannot use a previous capacity');
+        delete table['7:E5CE'];
+        table['7:DDBC'] = be(701, 2);
+        await read(() => eng.hv.pick.soc === 1);
+        near(now().soc, 70.1, 0.001, 'older BMS fallback');
+        delete table['7:DDBC'];
+        table['7:E5C7'] = energy(5649);
+        table['7:E561'] = be(3000, 4);
+        await read(() => now().soc === 70);
+        await read(() => eng.hv.fails.dcPlug);
+        const o = eng.view().open;
+        assert.strictEqual(o.soc0, 70);
+        assert.strictEqual(o.points[0][1], 70);
+        table['7:E5C7'] = energy(5689);
+        await read(() => o.soc1 === 70.5);
+        const state = () => D.stateDoc(eng.view(), liveOpts(Date.now()));
+        assert.strictEqual(state().fc[0][1], 70.5, 'forecast uses the newly measured level');
+        const points = o.points.length, kwh = o.kwh, t = o.t1, messages = sent.length;
+        table['7:E5C7'] = energy(9000);
+        table['7:E5CE'] = be(8100, 2);
+        eng.liveSend();
+        await read(() => o.t1 > t);
+        assert.strictEqual(now().soc, 81, 'marked BMS fallback on an implausible energy pair');
+        assert.strictEqual(o.cross['80'], undefined, 'no spurious 80 % crossing');
+        assert.strictEqual(o.soc1, 70.5);
+        assert.strictEqual(state().fc, null);
+        offset += 16000;
+        assert.strictEqual(now().soc, null, 'stalled reader');
+        delete table['7:E5C7'];
+        delete table['7:E5CE'];
+        const beforeLoss = o.t1;
+        await read(() => o.t1 > beforeLoss, 31000);
+        assert(now().kwIn > 11 && o.kwh > kwh, 'power and energy integration continue');
+        assert.strictEqual(now().soc, null, 'fresh power does not make a failed charge reading fresh');
+        assert.strictEqual(state().soc, null, 'no substitution from the open session');
+        assert.strictEqual(state().fc, null);
+        assert.strictEqual(o.points.length, points, 'no curve point at a stale percentage');
+        assert.strictEqual(sent.length, messages, 'no new timestamp on the old reading or a different scale');
+        table['7:E5C7'] = energy(5730);
+        await read(() => o.soc1 === 71);
+        assert.strictEqual(state().soc, 71, 'recovers without restarting the app');
+        assert.strictEqual(sent[messages].soc, 71, 'the pending update uses the new measurement');
+    } finally {
+        if (eng) { eng.stop(); eng.store.flush(); }
+        Date.now = realNow;
+        C.writeJson = write;
+        fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+});
+
+test('coach: power on the overview only, separate from the trip recorder', async () => {
+    const { spec, values, impl } = loadApp('coach');
+    let speed, change, offset = 0;
+    const settings = { get: (k) => values[k], onChange: (fn) => { change = fn; } };
     const table = { '7:E54D': be(40000, 2), '7:E561': be(-4000, 4), '7:E5C7': be(9000, 2).concat(be(13070, 2)) };
     const signals = fakeSignals(table);
     signals.watch = async (iface, inst, h) => {
@@ -453,6 +578,8 @@ test('live: forecast of a DC charge and of an AC charge', () => {
     assert.ok(minutesTo(slow, 80) > 2 * to80, 'a 50 kW station');
     const ac = forecast(50, 20, 11, { battery: '83.9', ac: true });
     near(minutesTo(ac, 80), 30 * 0.807 / 11 * 60, 0.5, 'AC: constant power');
+    const measured = forecast(70, 20, 10, { battery: '83.9', usable: 70.44, ac: true });
+    near(minutesTo(measured, 80), 7.044 / 10 * 60, 0.05, 'use measured capacity in the time to target');
     assert.strictEqual(forecast(50, 20, 0.1, {}), null, 'not charging');
     assert.strictEqual(minutesTo([[0, 85, 40]], 80), 0);
 });
