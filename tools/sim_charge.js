@@ -72,7 +72,10 @@ function answer(ecu, did) {
     if (ecu !== 7) return null;
     if (did === 'E561') return be(Math.round((INVERTED ? -iIn : iIn) * 100), 4);
     if (did === 'E54D') return be(V * 100, 2);
-    if (did === 'E5CE') return be(Math.round(soc * 100), 2).concat(be(Math.round(soc * 100) - 20, 2), be(Math.round(soc * 100) + 20, 2));
+    if (did === 'E5CE') {
+        const raw = Math.round((soc + 3) * 100); // simulate an internal percentage above the displayed charge
+        return be(raw, 2).concat(be(raw - 20, 2), be(raw + 20, 2));
+    }
     if (did === 'E5C7') return be(Math.round((soc / 100 * CAP + 50) * 100), 2).concat(be(Math.round((CAP + 50) * 100), 2));
     if (did === 'DDC0') return be(1850, 2).concat(be(2210, 2), be(2000, 2));
     return null;
@@ -127,7 +130,7 @@ const run = {
         check(late === 0, 'left for longer than 10 min, screen closed: no reads, the car can sleep (' + late + ')');
         const drawer = show(), v0 = eng.view();
         await at(12.5);
-        const n = reads.filter((r) => r[0] >= 12 && r[0] < 12.5 && r[1] === 'E5CE').length;
+        const n = reads.filter((r) => r[0] >= 12 && r[0] < 12.5 && r[1] === 'E5C7').length;
         check(n >= 8, 'screen up, the car still "left": the charge level read every few seconds (' + n + ' in 30 s)');
         const v1 = eng.view();
         check(v1.readT > (v0.readT || 0) && Date.now() - v1.readT < 5000, 'values fresh while the screen is up');
@@ -153,6 +156,8 @@ const run = {
         await at(4);
         const v = eng.view();
         check(Math.abs(v.now.kwIn - 11) < 0.3, 'kW into the battery: ' + v.now.kwIn.toFixed(2));
+        check(v.now.socSource === 'energy' && Math.abs(v.now.soc - soc) < 0.05, 'AC: usable charge despite higher BMS percentage');
+        check(!reads.some((r) => r[1] === 'E5CE'), 'no redundant BMS reads on the live screen');
         check(eng.hv.powerSign() === -1, 'direction as app.json says (' + eng.hv.powerSign() + ')');
         clearInterval(drawer);
     },
@@ -166,6 +171,7 @@ const run = {
         const v = eng.view(), o = v.open;
         check(Math.abs(v.now.kwIn - 200) < 1, 'kW into the battery over 327 A: ' + v.now.kwIn.toFixed(1));
         check(o && o.dc && o.peak > 199, 'a DC charge, peak ' + (o ? o.peak.toFixed(1) : '--') + ' kW');
+        check(o && o.points.length && Math.abs(o.soc1 - soc) < 1, 'DC: usable charge recorded in the background');
         check(!eng.hv.amp16, 'E561 read as one 32-bit value');
     },
 };
