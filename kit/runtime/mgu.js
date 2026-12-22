@@ -183,7 +183,8 @@ class Settings {
         if (u && typeof v === 'number') {
             // [BMWeDriveApps] Short distances in miles have one decimal, like the page's selector.
             const n = v * (u.mul || 1) + (u.add || 0);
-            return (u.decimals ? n.toFixed(u.decimals).replace('.', ',') : Math.round(n)) + ' ' + u.unit;
+            const text = u.decimals ? n.toFixed(u.decimals) : String(Math.round(n));
+            return (this.language === 'de' ? text.replace('.', ',') : text) + ' ' + u.unit;
         }
         return String(v) + (s.unit ? ' ' + s.unit : '');
     }
@@ -565,6 +566,8 @@ function wireSettings(ctx) {
     });
     // Settings: drawn over the page by the renderer (sheet.js) where the kit runs the screen,
     // else the HMI's settings screen. The HMI's screen shows the values chosen in either.
+    // [BMWeDriveApps] Also refresh native iDrive 8 value rows on a display language change.
+    ctx.refreshSettings = refresh;
     settings.onChange(() => { if (!ctx.display.sheet) refresh(); });
     if (ui.comp('BTN_SETTINGS')) {
         ui.onClick('BTN_SETTINGS', () => {

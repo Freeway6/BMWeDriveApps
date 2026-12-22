@@ -1,22 +1,12 @@
 #!/usr/bin/env python3
-"""Build the apps, in German: copies the shared lib/*.js into each app's folder (the kit packs an app folder's own
-.js files, flat), then runs the kit's build (kit/tools/build.py) for it as a German package.
+"""Build a bilingual MGU package per app, offline and from source.
 
-    python3 tools/build.py                       # every app in apps/
-    python3 tools/build.py i4ev_charge           # one
-    python3 tools/build.py --preview-only        # without BMW's oap-sdk: for tools/preview.sh, not installable
+    python3 tools/build.py i4ev_charge   # on a head unit with its local donor SDK
+    python3 tools/build.py --preview-only  # all apps on a PC, no SDK or archives
 
-German, with kit/ as it is: the build sees a copy of the kit (dist/.kit-de) with the German glyph atlases
-(i18n/fonts/de, umlauts added: tools/bake_german.py) over its own and i18n/de.json as its catalog, which
-translates the texts the kit draws itself (Settings, Back, On / Off, ...). The apps' own texts are German in
-their code and app.json. The package keeps the app's version (the kit would add "-de.1" to it, and the Store
-would then see an update that never ends).
-
-An app whose app.json says "internet": true gets "mguInternet": true in its package.json: the Store's uplink
-(mgu-uplink) then gives that app internet (Charge Curve's live view on the iPhone, lib/ev_live.js).
-
-On the head unit the MGU Store runs this (mgu-repo.json) with the oap-sdk it generated from a stock app in
-oap-sdk/; the copies of lib/ in apps/<id>/ and dist/ are build output (.gitignore).
+The Store supplies the SDK on the unit. Do not redistribute that SDK or the resulting
+local archives. The English base resources and German translations share an app id,
+version and settings file. Both languages use the same extended Latin font atlases.
 """
 import argparse
 import json
@@ -31,53 +21,42 @@ APPS = os.path.join(ROOT, 'apps')
 LANGUAGE = 'de'
 sys.path.insert(0, os.path.join(ROOT, 'kit', 'tools'))
 import build as kit  # noqa: E402  (kit/tools/build.py)
-import localize  # noqa: E402  (kit/tools/localize.py)
 
 
-def stage_lib(app_id):
-    adir = os.path.join(APPS, app_id)
-    for f in sorted(os.listdir(LIB)):
-        if f.endswith('.js'):
-            shutil.copy(os.path.join(LIB, f), os.path.join(adir, f))
+# A clean staging directory prevents files from an older checkout or a local
+# companion build from slipping into any Store package.
+MODULES = ('charge', 'coach', 'core', 'demo', 'forecast', 'hv', 'i18n', 'link',
+           'model', 'phys', 'regen', 'signals', 'trip', 'ui')
+
+
+def stage_app(app_id):
+    dest = os.path.join(kit.APPS, app_id)
+    shutil.rmtree(dest, ignore_errors=True)
+    os.makedirs(dest)
+    for name in ('app.json', 'main.js', 'icon.png'):
+        shutil.copy(os.path.join(APPS, app_id, name), dest)
+    shutil.copy(os.path.join(ROOT, 'LICENSE'), dest)
+    shutil.copy(os.path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), os.path.join(dest, 'NOTICE'))
+    for module in MODULES:
+        shutil.copy(os.path.join(LIB, 'ev_' + module + '.js'), dest)
 
 
 def stage_kit():
-    """dist/.kit-de: the kit's runtime with the German atlases and catalog, and the parts of it the build reads."""
+    """Stage the extended Latin atlases and the parts of the kit the build reads."""
     st = os.path.join(ROOT, 'dist', '.kit-' + LANGUAGE)
     shutil.rmtree(st, ignore_errors=True)
     os.makedirs(os.path.join(st, 'tools'))
     shutil.copytree(os.path.join(ROOT, 'kit', 'runtime'), os.path.join(st, 'runtime'))
+    shutil.copy(os.path.join(ROOT, 'kit', 'LICENSE'), os.path.join(st, 'runtime'))
     shutil.copytree(os.path.join(ROOT, 'kit', 'platform'), os.path.join(st, 'platform'))
     shutil.copytree(os.path.join(ROOT, 'kit', 'tools', 'oapgen'), os.path.join(st, 'tools', 'oapgen'))
     fonts = os.path.join(ROOT, 'i18n', 'fonts', LANGUAGE)
     for f in os.listdir(fonts):
         shutil.copy(os.path.join(fonts, f), os.path.join(st, 'runtime', 'fonts', f))
-    # the catalog: only the German one (the kit's others are not needed in these packages)
-    loc = os.path.join(st, 'runtime', 'locales')
-    for f in os.listdir(loc):
-        os.remove(os.path.join(loc, f))
-    shutil.copy(os.path.join(ROOT, 'i18n', LANGUAGE + '.json'), os.path.join(loc, LANGUAGE + '.json'))
+    # The translated strings go into locale.json. Drop the kit's unrelated languages.
+    shutil.rmtree(os.path.join(st, 'runtime', 'locales'))
     kit.KIT = st
-    localize.LOCALES = Path(loc)
-    localize.package_version = lambda version, language: version
-    return st
-
-
-class KitJson:
-    """The kit's json module for one app's build: an app whose app.json says "internet": true gets
-    "mguInternet": true in its package.json (the Store's uplink then gives it internet, docs/PUBLISHING.md of
-    mgu-store); everything else is json as it is."""
-
-    def __init__(self, internet):
-        self.internet = internet
-
-    def __getattr__(self, name):
-        return getattr(json, name)
-
-    def dump(self, obj, fp, *args, **kwargs):
-        if self.internet and isinstance(obj, dict) and 'oapAppSettings' in obj and str(getattr(fp, 'name', '')).endswith('package.json'):
-            obj = dict(obj, mguInternet=True)
-        return json.dump(obj, fp, *args, **kwargs)
+    kit.APPS = os.path.join(ROOT, 'dist', '.apps')
 
 
 def main():
@@ -87,11 +66,12 @@ def main():
     a = p.parse_args()
     ids = a.apps or sorted(d for d in os.listdir(APPS) if os.path.exists(os.path.join(APPS, d, 'app.json')))
     stage_kit()
+    german = json.loads((Path(ROOT) / "i18n" / "de.json").read_text(encoding="utf-8"))
     for i in ids:
-        stage_lib(i)
-        spec = json.load(open(os.path.join(APPS, i, 'app.json'), encoding='utf-8'))
-        kit.json = KitJson(bool(spec.get('internet')))
-        kit.build(i, LANGUAGE, preview_only=a.preview_only)
+        if not i.isidentifier() or not os.path.isfile(os.path.join(APPS, i, 'app.json')):
+            p.error('Unknown app: ' + i)
+        stage_app(i)
+        kit.build(i, preview_only=a.preview_only, german=german)
 
 
 if __name__ == '__main__':

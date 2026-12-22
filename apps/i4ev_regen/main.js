@@ -15,6 +15,7 @@
  */
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
+const { tr } = require('./ev_i18n');
 const { Hv } = require('./ev_hv');
 const { watchCar, MODE_LABEL } = require('./ev_signals');
 const C = require('./ev_core');
@@ -27,7 +28,7 @@ const U = require('./ev_ui');
 const { isNum } = C;
 const W = 1600, H = 520;
 const MAX_EVENTS = 300;
-const NAMES = { live: 'Jetzt', events: 'Bremsungen', stops: 'Bremsstärke', trips: 'Fahrten', diag: 'Diagnose' };
+const NAMES = { live: 'Now', events: 'Braking events', stops: 'Braking force', trips: 'Trips', diag: 'Diagnostics' };
 
 /** What a drive's accumulators become in its summary (also for the drive going on). */
 function tripSummary(o) {
@@ -188,7 +189,7 @@ function startUi(ctx, eng) {
     const effColor = (t, e) => !isNum(e) ? t.dim : e >= 0.65 ? U.GO : e >= 0.45 ? t.text : t.warn;
     const gained = (s) => s && s.km > 0.5 && s.out > s.in ? s.in * s.km / (s.out - s.in) : null;
     const share = (s) => pct(s && s.out > 0 ? s.in / s.out : null);
-    const speed = (e) => F(D(e.v0), 0) + ' auf ' + F(D(e.v1), 0);
+    const speed = (e) => tr('{0} to {1}', F(D(e.v0), 0), F(D(e.v1), 0));
     const back = (e) => ({ text: U.num(e.kwh * 1000, 0, 'Wh'), color: U.GO, bold: true });
     const ratio = (t, e) => ({ text: pct(e.eff), color: effColor(t, e.eff) });
     const events = () => { pg.seek('events', 0); return pg.turn(1); };
@@ -198,95 +199,95 @@ function startUi(ctx, eng) {
     function drawLive(cv, t, v, regen) {
         const o = v.st.open, s = o ? tripSummary(o) : v.st.trips[v.st.trips.length - 1];
         const pc = U.cols(cv, [[770, 1], [758, 1]]);
-        const r = U.panel(cv, t, pc[0], o ? 'Diese Fahrt' : s ? 'Letzte Fahrt' : 'Energiebilanz');
-        if (s) U.heading(cv, t, r, (s.mode ? (MODE_LABEL[s.mode] || s.mode) + '  ·  ' : '') + C.when(s.t0) + ' Uhr');
+        const r = U.panel(cv, t, pc[0], o ? tr('This trip') : s ? tr('Last trip') : tr('Energy balance'));
+        if (s) U.heading(cv, t, r, (s.mode ? (MODE_LABEL[s.mode] ? tr(MODE_LABEL[s.mode]) : s.mode) + '  ·  ' : '') + tr('{0}', C.when(s.t0)));
         const kw = isNum(v.kw) && Math.abs(v.kw) < 0.05 ? 0 : v.kw;
-        const label = regen ? 'Rekuperation' : kw < 0 ? 'Aufnahme' : kw > 0 ? 'Abgabe' : 'Akkuleistung';
+        const label = regen ? tr('Regeneration') : kw < 0 ? tr('Power in') : kw > 0 ? tr('Power out') : tr('Battery power');
         const side = U.dial(cv, t, r, { min: -200, max: 200, value: kw, text: F(kw, Math.abs(kw) < 10 ? 1 : 0), unit: 'kW',
-            label, origin: 0, mark: 0, color: kw < 0 ? U.GO : t.link, detail: 'Aktuell  ·  ' + U.num(D(v.speed), 0, speedUnit()) });
+            label, origin: 0, mark: 0, color: kw < 0 ? U.GO : t.link, detail: tr('Now  ·  {0}', U.num(D(v.speed), 0, speedUnit())) });
         const x = side.x, w = side.w, y = r.y;
         if (s) {
             const km = gained(s);
-            U.text(cv, 'Zurückgewonnen', x, y + 100, w, 26, t.dim);
+            U.text(cv, tr('Recovered'), x, y + 100, w, 26, t.dim);
             U.big(cv, t, x, y + 186, w, F(s.in, 2), 'kWh', 92, U.GO);
-            U.text(cv, 'Reichweitengewinn ca.', x, y + 244, w, 26, t.dim);
+            U.text(cv, tr('Est. range gained'), x, y + 244, w, 26, t.dim);
             U.big(cv, t, x, y + 314, w, F(D(km), 1), dU(), 74);
-            U.stats(cv, t, r, [['Strecke', dist(s.km, 1)], ['Entnommen', U.num(s.out, 2, 'kWh')], ['Anteil zurück', share(s), U.GO],
-                ['Reku-Spitze', U.num(s.peak, 0, 'kW')]]);
+            U.stats(cv, t, r, [[tr('Distance'), dist(s.km, 1)], [tr('Used'), U.num(s.out, 2, 'kWh')], [tr('Recovered share'), share(s), U.GO],
+                [tr('Peak regen'), U.num(s.peak, 0, 'kW')]]);
         } else {
-            U.text(cv, 'Noch keine Fahrt', x, y + 164, w, 38, t.text, U.bold);
-            U.text(cv, v.link ? 'Startet beim Losfahren' : 'Keine Batteriedaten', x, y + 219, w, 27, t.dim);
-            U.stats(cv, t, r, [['Strecke', '--'], ['Entnommen', '--'], ['Anteil zurück', '--'], ['Reku-Spitze', '--']]);
+            U.text(cv, tr('No trips yet'), x, y + 164, w, 38, t.text, U.bold);
+            U.text(cv, v.link ? tr('Starts when you drive') : tr('No battery data'), x, y + 219, w, 27, t.dim);
+            U.stats(cv, t, r, [[tr('Distance'), '--'], [tr('Used'), '--'], [tr('Recovered share'), '--'], [tr('Peak regen'), '--']]);
         }
-        const ev = v.st.events.slice(-5).reverse(), q = U.panel(cv, t, pc[1], 'Letzte Bremsungen', 234);
-        if (ev.length) U.action(cv, t, q.x + q.w - 233, q.y + 9, 212, 'Alle anzeigen', 'events', events, null, 'right');
+        const ev = v.st.events.slice(-5).reverse(), q = U.panel(cv, t, pc[1], tr('Recent braking events'), 234);
+        if (ev.length) U.action(cv, t, q.x + q.w - 233, q.y + 9, 212, tr('Show all'), 'events', events, null, 'right');
         if (!ev.length) {
-            U.note(cv, t, q.x, q.y + 50, q.w, q.h - 50, 'Noch keine Bremsungen\nDie Liste füllt sich während der Fahrt.');
+            U.note(cv, t, q.x, q.y + 50, q.w, q.h - 50, tr('No braking events yet\nEvents appear as you drive.'));
         } else {
-            const cols = [['Zeit', 162], [speedUnit(), 154], ['m/s²', 90], ['Zurück', 125], ['Anteil', 109]];
+            const cols = [[tr('Time'), 162], [speedUnit(), 154], ['m/s²', 90], [tr('Regen'), 125], [tr('Share'), 109]];
             U.table(cv, t, q.x + 18, q.y + 82, q.w - 36, cols,
                 ev.map((e) => [C.when(e.t), speed(e), F(e.decel, 1), back(e), ratio(t, e)]), { rowH: 53, size: 26 });
-            const msg = s && s.stops ? s.stops + (s.stops === 1 ? ' Bremsung' : ' Bremsungen') + (isNum(s.eff) ? '  ·  ' + pct(s.eff) + ' der Bremsenergie zurück' : '')
-                : 'Anteil an der geschätzten Bremsenergie';
+            const msg = s && s.stops ? tr(s.stops === 1 ? '{0} braking event' : '{0} braking events', s.stops) + (isNum(s.eff) ? '  ·  ' + tr('{0} of braking energy recovered', pct(s.eff)) : '')
+                : tr('Share of estimated braking energy');
             U.text(cv, msg, q.x + 26, q.y + q.h - 31, q.w - 52, 24, t.dim);
         }
-        pg.command('BTN_ACT', 'Bremsungen', events);
+        pg.command('BTN_ACT', tr('Braking events'), events);
     }
 
     function drawEvents(cv, t, v) {
         const ev = v.st.events.slice().reverse();
-        const title = ev.length ? ev.length + (ev.length === 1 ? ' Bremsung' : ' Bremsungen') + '  ·  Anteil der Bremsenergie im Akku' : 'Bremsungen';
-        const cols = [['Beginn', 200], ['Tempo (' + speedUnit() + ')', 224], ['Dauer', 135], ['Verzögerung', 192], ['Spitze', 142],
-            ['Bremsenergie ca.', 220], ['Zurück', 151], ['Anteil', 139]];
+        const title = ev.length ? tr(ev.length === 1 ? '{0} braking event' : '{0} braking events', ev.length) + tr('  ·  Share of braking energy stored') : tr('Braking events');
+        const cols = [[tr('Start'), 200], [tr('Speed ({0})', speedUnit()), 224], [tr('Duration'), 135], [tr('Deceleration'), 192], [tr('Peak'), 142],
+            [tr('Est. braking energy'), 220], [tr('Regen'), 151], [tr('Share'), 139]];
         const win = U.history(cv, t, pg, title, cols, ev, (e) => [C.when(e.t), speed(e), U.num(e.s, 1, 's'), U.num(e.decel, 1, 'm/s²'),
             U.num(e.peak, 0, 'kW'), isNum(e.eff) ? U.num(e.avail * 1000, 0, 'Wh') : '--', back(e), ratio(t, e)],
-        { empty: 'Noch keine Bremsungen\nSobald Energie zurückfließt, erscheinen hier die Messwerte.' });
-        pg.command('BTN_ACT', win.next ? 'Ältere Bremsungen' : 'Zum Anfang', win.next || win.top);
+        { empty: tr('No braking events yet\nReadings appear when energy flows back into the battery.') });
+        pg.command('BTN_ACT', win.next ? tr('Older events') : tr('Back to top'), win.next || win.top);
     }
 
     function drawStops(cv, t, v) {
         const ev = v.st.events, bands = byStrength(ev);
         const pc = U.cols(cv, [[666, 2], [862, 3]]);
-        const r = U.panel(cv, t, pc[0], 'Rückgewinnung nach Bremsstärke');
+        const r = U.panel(cv, t, pc[0], tr('Recovery by braking force'));
         bands.forEach((b, i) => {
             const x = r.x + 30, w = r.w - 60, y = r.y + 113 + i * (r.h - 94) / bands.length;
-            const label = b.label[0].toUpperCase() + b.label.slice(1);
-            const range = (b.hi < 99 ? b.lo + '–' + b.hi : 'ab ' + b.lo) + ' m/s²';
+            const name = tr(b.label), label = name[0].toUpperCase() + name.slice(1);
+            const range = (b.hi < 99 ? b.lo + '–' + b.hi : tr('{0}+', b.lo)) + ' m/s²';
             const c = effColor(t, b.eff);
             U.text(cv, label, x, y, 122, 28, t.text, U.bold);
-            U.text(cv, range + '  ·  ' + b.n + (b.n === 1 ? ' Messung' : ' Messungen'), x + 134, y, w - 252, 24, t.dim);
+            U.text(cv, range + '  ·  ' + tr(b.n === 1 ? '{0} reading' : '{0} readings', b.n), x + 134, y, w - 252, 24, t.dim);
             U.text(cv, pct(b.eff), x + w, y, 112, 31, c, U.boldRight);
             cv.roundRect(x, y + 20, w, 14, 7, t.track);
             if (b.eff > 0) cv.roundRect(x, y + 20, Math.max(14, w * Math.min(1, b.eff)), 14, 7, c);
         });
-        const q = U.panel(cv, t, pc[1], 'Anteil der Bremsenergie (%)');
+        const q = U.panel(cv, t, pc[1], tr('Braking energy recovered (%)'));
         const pts = ev.filter((e) => isNum(e.eff) && isNum(e.decel) && e.decel >= 0);
         if (!pts.length) {
-            U.note(cv, t, q.x, q.y + 50, q.w, q.h - 50, 'Noch keine auswertbare Bremsung\nFür den Anteil braucht die App Tempo und Akkuleistung.');
+            U.note(cv, t, q.x, q.y + 50, q.w, q.h - 50, tr('No usable braking data yet\nCalculating the share requires speed and battery power.'));
         } else {
-            U.heading(cv, t, q, pts.length + ' von ' + ev.length + ' auswertbar');
+            U.heading(cv, t, q, tr('{0} of {1} usable', pts.length, ev.length));
             const max = Math.max.apply(null, [4].concat(pts.map((e) => e.decel)));
             const step = G.niceStep(max, 7);
             const ch = U.chart(cv, t, q.x + 18, q.y + 76, q.w - 36, q.h - 162, {
                 xMin: 0, xMax: Math.ceil(max / step) * step, xStep: step, yMin: 0, yMax: pts.some((e) => e.eff > 1) ? 110 : 100, yStep: 25, series: [],
             });
             pts.forEach((e) => cv.circle(ch.X(e.decel), ch.Y(e.eff * 100), 5, U.withAlpha(effColor(t, e.eff), 0.8)));
-            U.text(cv, 'Verzögerung (m/s²)  ·  Ein Punkt pro Bremsung', q.x + q.w / 2, q.y + q.h - 34, q.w - 56, 25, t.dim, U.center);
+            U.text(cv, tr('Deceleration (m/s²)  ·  One dot per braking event'), q.x + q.w / 2, q.y + q.h - 34, q.w - 56, 25, t.dim, U.center);
         }
-        pg.command('BTN_ACT', 'Bremsungen', events);
+        pg.command('BTN_ACT', tr('Braking events'), events);
     }
 
     function drawTrips(cv, t, v) {
         const list = v.st.trips.slice().reverse(), total = v.st.total;
         const km = gained(total);
-        const title = list.length ? 'Gesamt  ·  ' + dist(total.km, 0) + '  ·  ' + U.num(total.in, 1, 'kWh') + ' zurück (' + share(total) + ')'
-            + (isNum(km) ? '  ·  ca. ' + dist(km, 0) + ' gewonnen' : '') : 'Fahrten';
-        const columns = [['Beginn', 198], ['Strecke', 155], ['Entnommen', 176], ['Zurück', 170], ['Anteil', 128], ['Reichweite +', 170],
-            ['Spitze', 130], ['Bremsungen', 170], ['Bremsanteil', 170]];
+        const title = list.length ? tr('Total  ·  {0}  ·  {1} recovered ({2})', dist(total.km, 0), U.num(total.in, 1, 'kWh'), share(total))
+            + (isNum(km) ? tr('  ·  approx. {0} gained', dist(km, 0)) : '') : tr('Trips');
+        const columns = [[tr('Start'), 198], [tr('Distance'), 155], [tr('Used'), 176], [tr('Regen'), 170], [tr('Share'), 128], [tr('Range gained'), 170],
+            [tr('Peak'), 130], [tr('Braking events'), 170], [tr('Braking share'), 170]];
         const win = U.history(cv, t, pg, title, columns, list, (s) => [C.when(s.t0), dist(s.km, 1), U.num(s.out, 2, 'kWh'),
             { text: U.num(s.in, 2, 'kWh'), color: U.GO, bold: true }, share(s), dist(gained(s), 1), U.num(s.peak, 0, 'kW'), s.stops, ratio(t, s)],
-        { empty: 'Noch keine abgeschlossene Fahrt\nDie Fahrt wird automatisch gespeichert.' });
-        pg.command('BTN_ACT', win.next ? 'Ältere Fahrten' : 'Zum Anfang', win.next || win.top);
+        { empty: tr('No completed trips yet\nTrips are saved automatically.') });
+        pg.command('BTN_ACT', win.next ? tr('Older trips') : tr('Back to top'), win.next || win.top);
     }
 
     function render() {
@@ -297,9 +298,9 @@ function startUi(ctx, eng) {
         else if (p === 'events') drawEvents(cv, t, v);
         else if (p === 'stops') drawStops(cv, t, v);
         else if (p === 'trips') drawTrips(cv, t, v);
-        else U.diagPage(cv, t, pg, eng.hv, eng.live, [['Tempo', U.num(D(eng.live.speed), 1, speedUnit())],
-            ['Fahrmodus', String(eng.live.modeRaw)], ['Fahrzeugzustand', String(eng.live.cond)], ['Zuletzt gelesen', U.fresh(v) ? U.fresh(v)[0] : '--']]);
-        pg.header(cv, t, U.badges(v, regen && { text: 'Rekuperiert', color: U.GO }, settings.get('sample')));
+        else U.diagPage(cv, t, pg, eng.hv, eng.live, [[tr('Speed'), U.num(D(eng.live.speed), 1, speedUnit())],
+            [tr('Drive mode'), String(eng.live.modeRaw)], [tr('Vehicle state'), String(eng.live.cond)], [tr('Last reading'), U.fresh(v) ? U.fresh(v)[0] : '--']]);
+        pg.header(cv, t, U.badges(v, regen && { text: tr('Regenerating'), color: U.GO }, settings.get('sample')));
         return ui.image('MAIN_GFX', cv);
     }
     ctx.loop('MAIN', 4, render);

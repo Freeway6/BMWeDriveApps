@@ -1,10 +1,17 @@
 {
   "id": "i4ev_coach",
-  "title": "Effizienz-Coach",
-  "description": "Live-Verbrauch aus Akkuleistung und Tempo, Durchschnitt über die letzten 2, 5 oder 10 km und geschätzte Reichweite. Vergleiche deine Fahrten nach Tempo, Außentemperatur, Fahrmodus und Klima.",
-  "version": "0.4.1",
+  "title": "Efficiency Coach",
+  "description": "Track live consumption, recent averages and estimated range. Compare trips by speed, outside temperature, driving mode and climate control.",
+  "texts": {
+    "de": {
+      "title": "Effizienz-Coach",
+      "description": "Live-Verbrauch, Durchschnitt und geschätzte Reichweite verfolgen. Fahrten nach Tempo, Außentemperatur, Fahrmodus und Klima vergleichen."
+    }
+  },
+  "version": "0.5.0",
   "autostart": true,
   "vendor": "custom",
+  "author": "Freeway6",
   "loggingId": "I4EF",
   "iconGlyph": "gauge",
   "mguHmi": [
@@ -38,37 +45,67 @@
     "de.bmw.infotainment.climate.climatemaster.ClimateMaster": {
       "_optional": "climate on or off: no consumption with and without it",
       "statusClimateSystemOn": "rs"
+    },
+    "de.bmw.infotainment.hmi.hmicontext.HMIContext": {
+      "_optional": "automatic display language (manual selection still available)",
+      "_instances": "HMI_CID",
+      "currentDisplayLanguage": "rs"
+    },
+    "de.bmw.infotainment.hmi.hmicontext2.HMIContext2": {
+      "_optional": "automatic display language (manual selection still available)",
+      "_instances": "1",
+      "currentDisplayLanguage": "rs"
     }
   },
   "screens": [
     {
       "name": "MAIN",
       "kind": "canvas",
-      "title": "Effizienz-Coach",
+      "title": "Efficiency Coach",
       "buttons": [
         [
           "BTN_ACT",
-          "Fahrten"
+          "Trips"
         ],
         [
           "BTN_PAGE",
-          "Nächste Seite"
+          "Next page"
         ],
         [
           "BTN_PREV",
-          "Vorherige Seite"
+          "Previous page"
         ],
         [
           "BTN_SETTINGS",
-          "Einstellungen"
+          "Settings"
         ]
       ]
     }
   ],
   "settings": [
     {
+      "key": "language",
+      "label": "Language / Sprache",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Automatic (iDrive)"
+        ],
+        [
+          "en",
+          "English"
+        ],
+        [
+          "de",
+          "Deutsch"
+        ]
+      ]
+    },
+    {
       "key": "window",
-      "label": "Strecke für den Durchschnitt",
+      "label": "Averaging distance",
       "type": "number",
       "unit": "km",
       "default": 5,
@@ -88,23 +125,23 @@
     },
     {
       "key": "battery",
-      "label": "Akku (wenn die Energie nicht lesbar ist)",
+      "label": "Battery if energy is unavailable",
       "type": "choice",
       "default": "83.9",
       "options": [
         [
           "83.9",
-          "83,9 kWh (80,7 nutzbar)"
+          "83.9 kWh (80.7 usable)"
         ],
         [
           "70.2",
-          "70,2 kWh (67,1 nutzbar)"
+          "70.2 kWh (67.1 usable)"
         ]
       ]
     },
     {
       "key": "distUnit",
-      "label": "Entfernungseinheit",
+      "label": "Distance unit",
       "type": "choice",
       "default": "km",
       "options": [
@@ -114,14 +151,14 @@
         ],
         [
           "mi",
-          "Meilen (mi/kWh)"
+          "Miles (mi/kWh)"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "tempUnit",
-      "label": "Temperatureinheit",
+      "label": "Temperature unit",
       "type": "choice",
       "default": "c",
       "options": [
@@ -134,21 +171,21 @@
           "Fahrenheit"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "theme",
-      "label": "Farbschema",
+      "label": "Colour scheme",
       "type": "choice",
       "default": "edrive",
       "options": [
         [
           "edrive",
-          "eDrive Blau"
+          "eDrive Blue"
         ],
         [
           "m_red",
-          "M Rot"
+          "M Red"
         ],
         [
           "m_tricolour",
@@ -156,52 +193,52 @@
         ],
         [
           "ice",
-          "Eisweiß"
+          "Ice White"
         ],
         [
           "amber",
-          "Nacht-Bernstein"
+          "Night Amber"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "layout",
-      "label": "Bildschirmaufteilung",
+      "label": "Screen layout",
       "type": "choice",
       "default": "full",
       "options": [
         [
           "full",
-          "Vollbild"
+          "Full screen"
         ],
         [
           "standard",
           "Standard"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "renderer",
-      "label": "Grafikmodus",
+      "label": "Graphics mode",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "GPU, 60 Bilder/s (Standard)"
+          "GPU, 60 fps (default)"
         ],
         [
           "software",
           "Software"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "sample",
-      "label": "Messintervall für die Akkuenergie",
+      "label": "Battery energy sampling interval",
       "type": "number",
       "unit": "s",
       "default": 10,
@@ -210,59 +247,59 @@
         10,
         20
       ],
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     },
     {
       "key": "diagPage",
-      "label": "Diagnoseseite anzeigen",
+      "label": "Show diagnostics page",
       "type": "bool",
       "default": false,
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     },
     {
       "key": "signMode",
-      "label": "Stromrichtung des Akkus",
+      "label": "Battery current direction",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "Automatisch (gelernt)"
+          "Automatic (learned)"
         ],
         [
           "normal",
-          "Wie in app.json"
+          "As set in app.json"
         ],
         [
           "reversed",
-          "Umgekehrt"
+          "Reversed"
         ]
       ],
       "when": {
         "diagPage": true
       },
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     },
     {
       "key": "demo",
-      "label": "Demodaten",
+      "label": "Demo data",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "Automatisch bei fehlender Verbindung"
+          "Automatic when disconnected"
         ],
         [
           "on",
-          "Immer"
+          "Always"
         ],
         [
           "off",
-          "Nie"
+          "Never"
         ]
       ],
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     }
   ],
   "config": {

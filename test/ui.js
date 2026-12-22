@@ -1,7 +1,7 @@
 'use strict';
 /**
- * Offline interaction checks. Use the built German app, the kit's head-unit stub and its real
- * touch/rotary dispatch. Only the background recorder and the phone link are replaced.
+ * Offline interaction checks. Use the bilingual app, the kit's head-unit stub and its real
+ * touch/rotary dispatch. Only the background recorder is replaced.
  *
  *   node test/ui.js                 build the previews and test them
  *   node test/ui.js --built         use an existing preview build (also works on Node 8.16)
@@ -56,20 +56,27 @@ async function start(name) {
     const dataDir = path.join(root, 'preview', 'ui-test-' + name);
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir);
     const v = view(name, dir), errors = [], labels = {};
-    let reads = 0, pairs = 0, scans = 0, visible = null, words = [], boxes = [], overview = false;
+    let reads = 0, visible = null, words = [], boxes = [], overview = false;
     const engine = {
         ok: true, live: { raw: { a: 12, b: 'long '.repeat(100) } }, view: () => v, setVisible() {},
         drawn(onOverview) { overview = onOverview; },
         readNow() { reads++; }, pin(id) { v.st.pinned = v.st.pinned === id ? null : id; },
-        link: { status: () => ({ configured: true, sent: 0, uplink: 'online', relayHost: 'example.invalid' }),
-            pairUrl() { scans++; return 'https://example.invalid/test'; } },
-        liveRekey() { pairs++; },
     };
     // Simulate an existing head unit, including an older settings file without the kit's theme marker.
     fs.writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify({ theme: 'amber', diagPage: true, sample: 2 }));
     const hu = headUnit(stage, { dataDir, image: async () => {},
         log: { info() {}, debug() {}, error: (e) => errors.push(e), warn: (e) => errors.push(e) } });
     const display = hu.display, settings = hu.settings;
+    const { t: translate, getLanguage } = require(path.join(dir, 'kit', 'i18n'));
+    assert.strictEqual(settings.get('language'), 'auto', 'upgrading users follow iDrive by default');
+    let setCarLanguage;
+    hu.ui.id8 = display.gpu.screen.w === 2880;
+    hu.ctx.signals.watch = async (iface, instance, handlers) => {
+        assert.strictEqual(instance, hu.ui.id8 ? '1' : 'HMI_CID');
+        setCarLanguage = handlers.currentDisplayLanguage;
+        setCarLanguage('DEUTSCH');
+        return { available: true };
+    };
     assert.strictEqual(settings.get('theme'), 'amber');
     assert.strictEqual(settings.get('sample'), 2);
     assert.strictEqual(settings.item('theme').default, 'edrive');
@@ -137,7 +144,7 @@ async function start(name) {
         });
     };
     assert(display.own(), 'full-screen renderer');
-    const count = name === 'precond' ? 4 : 5;
+    const count = name === 'precond' || name === 'charge' ? 4 : 5;
     assert.strictEqual(display.tabs.length, count + 1, 'all tabs including settings');
     if (display.gpu.screen.w === 2880) {
         settings.set('layout', 'standard');
@@ -145,6 +152,17 @@ async function start(name) {
         assert(display.own() && !display.buttons().length, 'no duplicate bar if standard was saved on iDrive 7');
     }
     const { listSheet } = require(path.join(dir, 'kit', 'sheet'));
+    const checkDiagnostic = async (label) => {
+        engine.hv = {
+            available: true, reads: 1, powerSign: () => 1,
+            raws: () => [{ label: '0x07 E5CE', t: now, bytes: '7F 22 31', why: 'NRC 31 out of range' }],
+        };
+        await render();
+        assert(has('0x07 E5CE') && has('7F 22 31') && has(label), words.join(' '));
+        check();
+        delete engine.hv;
+        await render();
+    };
     const sheet = listSheet(settings);
     sheet.settings = true;
     assert(display.openSheet(sheet));
@@ -153,12 +171,57 @@ async function start(name) {
         assert.strictEqual(overview, false, 'no power polling behind settings');
     }
     const choose = (label) => {
-        const index = sheet.rows().findIndex((r) => r.label === label);
+        const index = sheet.rows().findIndex((r) => translate(r.label) === label);
         assert(index >= 0, 'missing setting ' + label);
         sheet.move(index - (sheet.open ? sheet.sub : sheet.focus));
         sheet.press();
         display._paintSheet();
     };
+    assert.strictEqual(getLanguage(), 'de');
+    choose('Sprache / Language');
+    choose('English');
+    assert.strictEqual(getLanguage(), 'en');
+    assert.strictEqual(JSON.parse(fs.readFileSync(settings.file)).language, 'en');
+    setCarLanguage('DEUTSCH');
+    assert.strictEqual(getLanguage(), 'en', 'manual override wins over the car language');
+    display.closeSheet();
+    await render();
+    assert.strictEqual(display.tabInfo.tabs[0], 'Now');
+    assert.strictEqual(display.tabInfo.tabs[count - 1], 'Diagnostics');
+    if (name === 'charge') assert(has('AC charging') && has('Forecast') && has('70.0') && !has('73.0'));
+    if (name === 'precond') {
+        assert(has('Coldest cell') && has('18.0') && has('DC estimate'));
+        v.socSource = 'bms';
+        await render();
+        assert.strictEqual(display.tabInfo.badges[0].text, 'BMS charge level');
+        v.socSource = 'energy';
+    }
+    if (name === 'regen') assert(has('Regeneration') && has('100 to 40') && has('Recent braking events'));
+    if (name === 'coach') assert(has('Live consumption') && has('20.0') && has('Last 5 km'));
+    for (const item of settings.item('theme').options) {
+        settings.set('theme', item[0]);
+        for (let i = 0; i < count; i++) {
+            await tab(i); check();
+            if (name === 'precond' && i === 1) assert(has('To 80 %'));
+            assert(!/Ladestand|Prognose|Leistung|Batterie|Fahrt|Bremsung|Werte|Energie|Anteil|Akku|\b(Bis|auf|Uhr|von)\b|[äöüß]/i.test(words.join(' ')), words.join(' '));
+        }
+    }
+    await checkDiagnostic('NRC 31 out of range');
+    await target('next');
+    assert(has('Last reading'));
+    if (name === 'charge') assert(has('70.00 %  ·  56.49 of 80.70 kWh  ·  BMS 73.00 %'));
+    await target('prev');
+    await tab(0);
+    assert(display.openSheet(sheet));
+    choose('Language / Sprache');
+    choose('Deutsch');
+    setCarLanguage('ENGLISH');
+    assert.strictEqual(getLanguage(), 'de');
+    choose('Sprache / Language');
+    choose('Automatisch (iDrive)');
+    assert.strictEqual(getLanguage(), 'en');
+    setCarLanguage('DEUTSCH');
+    assert.strictEqual(getLanguage(), 'de');
     choose('Anzeige und Einheiten');
     choose('Farbschema');
     choose('eDrive Blau');
@@ -175,6 +238,7 @@ async function start(name) {
     }
     settings.set('theme', 'edrive');
     assert(display.pageScroll, 'diagnostic list');
+    await checkDiagnostic('NRC 31 Wert ungültig');
     await target('next');
     assert(has('Zuletzt gelesen'));
     if (name === 'charge') {
@@ -271,32 +335,13 @@ async function start(name) {
         assert(has('70,0') && has('Lädt nicht'), 'same charge level when parked');
         await target('last');
         assert(has('1 von 15'));
-        settings.set('live', true);
-        await tab(3);
-        check();
-        assert.strictEqual(scans, 0, 'no automatic QR');
-        await target('code');
-        assert(scans > 0);
-        const shown = scans;
-        const clock = Date.now;
-        try {
-            Date.now = () => clock() + 61000;
-            await render();
-            assert(has('QR-Code anzeigen') && scans === shown, 'code expires after one minute');
-        } finally { Date.now = clock; }
-        await target('code');
-        const shownAgain = scans;
-        visible('MAIN', false); visible('MAIN', true);
-        await render();
-        assert.strictEqual(scans, shownAgain, 'code hidden after leaving');
-        await target('rekey');
-        assert.strictEqual(pairs, 0);
-        await tab(1); await tab(3);
-        await target('rekey');
-        assert.strictEqual(pairs, 0, 'confirmation cleared on page change');
-        await target('rekey');
-        assert.strictEqual(pairs, 1);
+        assert(!settings.item('live') && !settings.item('liveEvery'));
+        assert.strictEqual(hu.spec.config.live, undefined);
     } else if (name === 'precond') {
+        v.socSource = 'bms';
+        await render();
+        assert.strictEqual(display.tabInfo.badges[0].text, 'BMS-Ladestand');
+        v.socSource = 'energy';
         await target('read');
         assert.strictEqual(reads, 1);
         v.cells.min = 48;

@@ -175,7 +175,7 @@ def setting_options(s):
             # [BMWeDriveApps] Match Settings.numberText for short distances on iDrive 7 as well.
             n = v * u.get('mul', 1) + u.get('add', 0)
             digits = u.get('decimals', 0)
-            label = ('%.*f' % (digits, n)).replace('.', ',') if digits else str(int(n + 0.5))
+            label = ('%.*f' % (digits, n)) if digits else str(int(n + 0.5))
             return label + ' ' + u['unit']
         def text(v):
             if alts and isinstance(v, (int, float)):
@@ -581,7 +581,7 @@ def build_start_widget(spec, app_id, icon_src, out, pkg_out=None):
     return {'component': comp, 'layout': ui['containers']['500']['components'][str(WIDGET_COMPONENT_ID)]['cells']['Widget']['value']}
 
 
-def build(app_id, language='en', preview_only=False):
+def build(app_id, language='en', preview_only=False, german=None):
     language = normalize_language(language)
     if not preview_only and not all(os.path.isfile(os.path.join(SDK, name)) for name in ('index.js', 'package.json')):
         raise SystemExit('BMW oap-sdk is missing. Extract it from your own head unit with kit/tools/extract_sdk.js, '
@@ -616,10 +616,30 @@ def build(app_id, language='en', preview_only=False):
     for lang, tbl in spec.get('strings', {}).items():
         strings.update(tbl)
 
+    # [BMWeDriveApps] One installable app with both native RHMI languages. Only the
+    # differing static text cells are needed to override the car language at runtime.
+    locale = {'language': language, 'strings': load_locale(language)}
+    if german is not None:
+        translated = {}
+        for key, value in strings.items():
+            label = german.get(value, value)
+            if re.fullmatch(r'\d+ km / \d+\.\d+ mi', label):
+                label = label.replace('.', ',')
+            translated[key] = label
+        changed = [key for key in strings if strings[key] != translated[key]]
+        locale.update(strings=german, resources={
+            'en': {key: strings[key] for key in changed},
+            'de': {key: translated[key] for key in changed},
+        })
+
+    def bundle(tag):
+        return translated if german is not None and tag.startswith('de_') else strings
+
     # --- source/ (the npm package) ---
     pkg = {
         'name': app_id, 'version': ver, 'description': spec.get('description', spec['title']),
-        'main': 'javascript/app.js', 'private': False, 'author': spec.get('vendor', 'custom'), 'license': 'UNLICENSED',
+        'main': 'javascript/app.js', 'private': False, 'author': spec.get('author', spec.get('vendor', 'custom')),
+        'license': 'SEE LICENSE IN javascript/LICENSE' if os.path.isfile(os.path.join(adir, 'LICENSE')) else 'UNLICENSED',
         'engines': {'node': '>=8.7.0'},
         'oapAppSettings': {
             'maxDiskUsage': spec.get('maxDiskUsage', 20971520), 'cpuLimit': spec.get('cpuLimit', 60),
@@ -632,6 +652,9 @@ def build(app_id, language='en', preview_only=False):
     # impl.background runs then, without screens
     if spec.get('autostart'):
         pkg['mguAppStartType'] = 'autostart'
+    # [BMWeDriveApps] Carry Store metadata into the package installed on the head unit.
+    if spec.get('mguHmi'):
+        pkg['mguHmi'] = spec['mguHmi']
     json.dump(pkg, open(os.path.join(src, 'package.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
     json.dump(manifest, open(os.path.join(src, 'manifest.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
     shutil.copy(os.path.join(KIT, 'platform', 'permissions.json'), os.path.join(src, 'permissions.json'))
@@ -726,7 +749,6 @@ def build(app_id, language='en', preview_only=False):
     rt_spec = {k: spec.get(k) for k in ('id', 'title', 'version', 'screens', 'settings', 'config', 'startWidget')}
     rt_spec['stateIds'] = state_ids
     json.dump(rt_spec, open(os.path.join(src, 'javascript', 'kit', 'app-spec.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
-    locale = {'language': language, 'strings': load_locale(language)}
     if credit(language):
         locale['credit'] = credit(language)['corner']
     json.dump(locale, open(os.path.join(src, 'javascript', 'kit', 'locale.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
@@ -768,7 +790,7 @@ def build(app_id, language='en', preview_only=False):
         open(os.path.join(pr, 'uiDescriptions', h, 'application.xml'), 'w', encoding='utf-8', newline='\n').write(x)
         json.dump(d, open(os.path.join(pr, 'uiDescriptions', h, 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
     for lang in LANGS:
-        json.dump(strings, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+        json.dump(bundle(lang), open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
     make_icon(spec, os.path.join(pr, 'variantGroups', 'Common', 'images', icon))
 
     ir = os.path.join(stage, 'rhmiData')
@@ -785,7 +807,7 @@ def build(app_id, language='en', preview_only=False):
     open(os.path.join(ir, 'uiDescription', 'application.xml'), 'w', encoding='utf-8', newline='\n').write(xml)
     json.dump(uidesc, open(os.path.join(ir, 'uiDescription', 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
     for lang in LANGS:
-        json.dump(strings, open(os.path.join(ir, 'strings', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+        json.dump(bundle(lang), open(os.path.join(ir, 'strings', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
     shutil.copy(os.path.join(pr, 'variantGroups', 'Common', 'images', icon), os.path.join(ir, 'resources', icon))
     if spec.get('startWidget'):
         info = build_start_widget(spec, app_id, os.path.join(ir, 'resources', icon), os.path.join(stage, 'rhmiDataStartWidget'),

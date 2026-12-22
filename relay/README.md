@@ -1,5 +1,8 @@
 # i4 Live Relay
 
+> **Separates Entwicklungsprojekt.** Die vier MGU-Store-Apps verwenden dieses Relay nicht.
+> Die Angaben zur Headunit gelten nur für frühere Versionen mit Live-Funktion.
+
 Ein Briefkasten im Internet zwischen der Headunit und dem iPhone. Die Ladekurve legt beim Laden alle paar
 Sekunden den Stand der Ladung hinein (und die Kurve), die iPhone- und die Watch-App holen ihn ab.
 
@@ -29,13 +32,14 @@ curl https://i4-live.<dein-name>.workers.dev/v1/health
 
 Die Antwort sollte `{"ok":true}` sein. Ist es der erste Worker im Konto, legt Cloudflare dabei die
 `workers.dev`-Subdomain neu an; deren Zertifikat ist erst nach einigen Minuten fertig, bis dahin scheitert der
-Aufruf mit einem TLS-Fehler (`handshake failure`). Dann diese Adresse in `apps/i4ev_charge/app.json` unter
-`config.live.relay` eintragen und den Commit pushen; der Store bietet die Ladekurve dann als Update an (README im
-Hauptordner, Abschnitt „Live auf iPhone und Apple Watch“).
+Aufruf mit einem TLS-Fehler (`handshake failure`). Für den folgenden Test die Adresse direkt dem
+Demo-Programm übergeben.
 
 ## Ohne Auto ausprobieren
 
-`tools/live_demo.js` sendet eine simulierte Ladung genau so, wie die Headunit es tut, mit demselben Code:
+`tools/live_demo.js` sendet eine simulierte Ladung im Format der früheren Headunit-App.
+Die öffentlichen Stammzertifikate in `lib/ev_roots.js` stammen aus dem Mozilla-Zertifikatsspeicher
+über Debian `ca-certificates`. Sie gehören ausschließlich zum separaten Entwicklungsprojekt.
 
 ```sh
 node tools/live_demo.js https://i4-live.<dein-name>.workers.dev --fast 10

@@ -1,10 +1,17 @@
 {
   "id": "i4ev_regen",
-  "title": "Rekuperation",
-  "description": "Was Bremsen und Rollenlassen zurückbringen: zurückgewonnene Energie je Fahrt und insgesamt, ihr Anteil am Verbrauch und die gewonnene Reichweite, und für jede Bremsung, wie viel der Bewegungsenergie zurück in den Akku ging, nach Bremsstärke",
-  "version": "0.4.0",
+  "title": "Regeneration",
+  "description": "See energy recovered while slowing down, estimated range gained and the share of kinetic energy recovered for each braking event.",
+  "texts": {
+    "de": {
+      "title": "Rekuperation",
+      "description": "Zurückgewonnene Energie, geschätzten Reichweitengewinn und den Anteil der zurückgewonnenen Bewegungsenergie je Bremsung anzeigen."
+    }
+  },
+  "version": "0.5.0",
   "autostart": true,
   "vendor": "custom",
+  "author": "Freeway6",
   "loggingId": "I4RG",
   "iconGlyph": "brake",
   "mguHmi": [
@@ -34,37 +41,67 @@
     "de.bmw.infotainment.drivingexcitement.FES": {
       "_optional": "the driving mode (Sport, Personal, Efficient) per drive",
       "statusFESVehicleDynamicSwitchHMI": "rs"
+    },
+    "de.bmw.infotainment.hmi.hmicontext.HMIContext": {
+      "_optional": "automatic display language (manual selection still available)",
+      "_instances": "HMI_CID",
+      "currentDisplayLanguage": "rs"
+    },
+    "de.bmw.infotainment.hmi.hmicontext2.HMIContext2": {
+      "_optional": "automatic display language (manual selection still available)",
+      "_instances": "1",
+      "currentDisplayLanguage": "rs"
     }
   },
   "screens": [
     {
       "name": "MAIN",
       "kind": "canvas",
-      "title": "Rekuperation",
+      "title": "Regeneration",
       "buttons": [
         [
           "BTN_ACT",
-          "Fahrten"
+          "Trips"
         ],
         [
           "BTN_PAGE",
-          "Nächste Seite"
+          "Next page"
         ],
         [
           "BTN_PREV",
-          "Vorherige Seite"
+          "Previous page"
         ],
         [
           "BTN_SETTINGS",
-          "Einstellungen"
+          "Settings"
         ]
       ]
     }
   ],
   "settings": [
     {
+      "key": "language",
+      "label": "Language / Sprache",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Automatic (iDrive)"
+        ],
+        [
+          "en",
+          "English"
+        ],
+        [
+          "de",
+          "Deutsch"
+        ]
+      ]
+    },
+    {
       "key": "mass",
-      "label": "Fahrzeuggewicht mit Insassen und Gepäck",
+      "label": "Vehicle weight with occupants and luggage",
       "type": "number",
       "unit": "kg",
       "default": 2365,
@@ -86,7 +123,7 @@
     },
     {
       "key": "distUnit",
-      "label": "Entfernungseinheit",
+      "label": "Distance unit",
       "type": "choice",
       "default": "km",
       "options": [
@@ -96,24 +133,24 @@
         ],
         [
           "mi",
-          "Meilen"
+          "Miles"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "theme",
-      "label": "Farbschema",
+      "label": "Colour scheme",
       "type": "choice",
       "default": "edrive",
       "options": [
         [
           "edrive",
-          "eDrive Blau"
+          "eDrive Blue"
         ],
         [
           "m_red",
-          "M Rot"
+          "M Red"
         ],
         [
           "m_tricolour",
@@ -121,52 +158,52 @@
         ],
         [
           "ice",
-          "Eisweiß"
+          "Ice White"
         ],
         [
           "amber",
-          "Nacht-Bernstein"
+          "Night Amber"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "layout",
-      "label": "Bildschirmaufteilung",
+      "label": "Screen layout",
       "type": "choice",
       "default": "full",
       "options": [
         [
           "full",
-          "Vollbild"
+          "Full screen"
         ],
         [
           "standard",
           "Standard"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "renderer",
-      "label": "Grafikmodus",
+      "label": "Graphics mode",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "GPU, 60 Bilder/s (Standard)"
+          "GPU, 60 fps (default)"
         ],
         [
           "software",
           "Software"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "sample",
-      "label": "Messintervall beim Fahren",
+      "label": "Sampling interval while driving",
       "type": "number",
       "unit": "s",
       "default": 1,
@@ -176,63 +213,63 @@
         2
       ],
       "labels": {
-        "0.5": "0,5 s",
+        "0.5": "0.5 s",
         "1": "1 s",
         "2": "2 s"
       },
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     },
     {
       "key": "diagPage",
-      "label": "Diagnoseseite anzeigen",
+      "label": "Show diagnostics page",
       "type": "bool",
       "default": false,
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     },
     {
       "key": "signMode",
-      "label": "Stromrichtung des Akkus",
+      "label": "Battery current direction",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "Automatisch (gelernt)"
+          "Automatic (learned)"
         ],
         [
           "normal",
-          "Wie in app.json"
+          "As set in app.json"
         ],
         [
           "reversed",
-          "Umgekehrt"
+          "Reversed"
         ]
       ],
       "when": {
         "diagPage": true
       },
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     },
     {
       "key": "demo",
-      "label": "Demodaten",
+      "label": "Demo data",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "Automatisch bei fehlender Verbindung"
+          "Automatic when disconnected"
         ],
         [
           "on",
-          "Immer"
+          "Always"
         ],
         [
           "off",
-          "Nie"
+          "Never"
         ]
       ],
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     }
   ],
   "config": {

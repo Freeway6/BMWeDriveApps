@@ -1,0 +1,90 @@
+# Publishing the i4 apps in the MGU Store
+
+Checked on 22 December 2026 against [mgu-store at 5b367ff](https://github.com/robertnisipeanu/mgu-store/tree/5b367ff8b33caca82a00715eb9af537aa19e228d).
+This guide covers the independent community MGU Store for iDrive 7 and 8. BMW ConnectedDrive distribution is outside its scope.
+
+## Distribution
+
+**An owner can add a public repository directly.** In [Sources → Add source](https://github.com/robertnisipeanu/mgu-store#sources), enter `Freeway6/BMWeDriveApps`.
+Select **Branch → main** for the public version. To test a pending change, choose its branch using **Find branch** and check the app versions before installing.
+On iDrive 8, finish pending installs and removals with **Settings → Restart head unit** while parked. See the [Store prerequisites](https://github.com/robertnisipeanu/mgu-store#requirements) if the Store itself is missing.
+
+**Default visibility requires a separate decision.** The Store maintainers [review repositories individually](https://github.com/robertnisipeanu/mgu-store/issues/293#issuecomment-6885163938).
+They look for useful apps, user demand, ongoing maintenance, safety and evidence of repository adoption or a track record as a developer.
+Make the source [available for review](https://github.com/robertnisipeanu/mgu-store/issues/220#issuecomment-6741321049).
+[System Monitor](https://github.com/robertnisipeanu/mgu-store/issues/324#issuecomment-6975754723) is an example of a source included through an updater release.
+No acceptance or default listing is implied by a successful build. English is supplied here for accessibility and review. The publishing guide allows localised metadata and does not specify an English-only admission rule.
+
+## Package requirements
+
+The Store supports release assets, a catalog and a [repository tree](https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md#3-repo-tree).
+This repository uses the third layout. A release upload, separate `catalog.json`, signing key or second app ID per language is unnecessary for this channel.
+
+| App ID | English / German | Version |
+| --- | --- | --- |
+| [`i4ev_charge`](../apps/i4ev_charge/app.json) | Charge Curve / Ladekurve | 0.6.0 |
+| [`i4ev_coach`](../apps/i4ev_coach/app.json) | Efficiency Coach / Effizienz-Coach | 0.5.0 |
+| [`i4ev_precond`](../apps/i4ev_precond/app.json) | Preconditioning / Vorkonditionierung | 0.5.0 |
+| [`i4ev_regen`](../apps/i4ev_regen/app.json) | Regeneration / Rekuperation | 0.5.0 |
+
+- [`mgu-repo.json`](../mgu-repo.json) uses schema 1 and discovers `apps/*/app.json`. Each app has a stable prefixed ID, a three-part version, an English title and description, a German `texts.de` entry and a 140 × 140 PNG under 128 KiB. All four can be removed. Each declares `ID7` and `ID8`.
+- [`tools/build.py`](../tools/build.py) stages only the selected app and shared dependencies. The Store substitutes the ID in the arguments and `dist/{id}@{version}.tgz`. A collision with an app from another source can therefore use a suffix such as `2`.
+- The [build environment](https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md#build-scripts) uses Python 3.12 and Node 8.16.2, an unprivileged user, a 200 MB limit and a ten-minute timeout. These builds request no network access. The updater derives `mgu-python >= 1.0.2` and `mgu-deploy >= 0.3.2` from the Python and SDK settings.
+- The head unit supplies the local `oap-sdk` from a stock app. Keep donor files, `dist/` and locally built packages out of source control and public releases. See the [rules for all layouts](https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md#rules-for-every-layout).
+- The apps add no root tools, daemons, install hooks or uplink permission. Their optional display language subscriptions use the two [HMI contexts used by the Store](https://github.com/robertnisipeanu/mgu-store/blob/5b367ff8b33caca82a00715eb9af537aa19e228d/apps/robertn_store/src/store.js). Manual selection works if neither context is available.
+- On the branch channel, changing an app or a shared build input can make an update available even at the same version. Use a new version for each user-facing release. Keep experimental changes off the public branch until reviewed.
+
+## Data and upgrades
+
+| Data | Location or use |
+| --- | --- |
+| Preferences, display language, selected units | Per-app `settings.json` on the head unit. Existing preferences are preserved. |
+| Charging and trip records | Local `charges.json`, `coach.json` and `regen.json`, including timestamps, energy, vehicle readings and derived statistics. Charging records can include the odometer reading. |
+| Battery temperature | Local `precond.json` with a rolling history. |
+| Learned charge curve | Local `/tmp/i4ev-charge-grid.json` shared by Charge Curve and Preconditioning. |
+| Diagnostic information | The in-app diagnostics page and local Kit logs. **QR log** displays the log for manual export. Treat it as potentially sensitive. |
+
+The apps use read-only vehicle measurements, including UDS service `0x22`. They start with the head unit and do not control vehicle systems.
+Recording depends on the head unit being awake. Any driver-facing estimate can be affected by signal loss, temperature, driving style or charging conditions.
+
+Charge Curve 0.6.0 removes companion pairing, its QR page, network sender, endpoints and Internet permission. A previous phone or watch stops receiving updates once this version runs.
+The upgrade leaves any earlier pairing material or remote records untouched. The separate `ios/`, `relay/` and legacy demo modules are excluded from the Store builds.
+The Store's own [usage reporting](https://github.com/robertnisipeanu/mgu-store#usage-statistics) and network settings are independent of these apps.
+
+## Checks before distribution
+
+Run the [local checks](../README.md#development) on a clean checkout. [`test/store.py`](../test/store.py) builds from the declared file list and inspects all four archives, then repeats the build for alternate IDs.
+Its temporary SDK stand-in contains no proprietary code. The resulting packages are discarded and cannot run in a vehicle.
+
+For this release, the [updater 0.8.96](https://github.com/robertnisipeanu/mgu-store/tree/5b367ff8b33caca82a00715eb9af537aa19e228d/native/mgu-updater/go) was also exercised locally on a clean export. Its source reader discovered four apps with bilingual metadata and icons. Its package reader recognised the titles, both HMIs and all eight original or alternate IDs after test builds.
+The simulator covered the full-screen renderer at 2880 × 960 and 1920 × 720, the software renderer, demo and missing-data states, language changes and saved preferences. These checks do not certify a particular vehicle or firmware.
+
+## In-car checklist
+
+Record the branch, commit, app versions, iDrive generation, firmware and Store version. Work with the vehicle parked and on stable power. Let a passenger observe moving measurements or review recorded trips after parking.
+
+- [ ] Add the source and verify four tiles, expected versions, matching icons, descriptions and supported HMI. Install, restart iDrive 8 and reopen each app.
+- [ ] Upgrade an older installation. Check history, units, charge prices, reference sessions and theme. Check startup without a previous settings file on a test unit.
+- [ ] Verify **Automatic (iDrive)** on German and English displays. Change language in an app, restart it and check persistence. Switch back to automatic. Check native screens and the controller as well as touch.
+- [ ] In Charge Curve, compare **Now** with the instrument cluster and **Diagnostics**. Check AC, DC, the target forecast, interrupted charging and standby. Confirm there is no companion tab or pairing setting.
+- [ ] In Preconditioning, compare charge level with Charge Curve, verify temperature readings, arrival estimates and the effect of **Refresh**.
+- [ ] Review a drive in Efficiency Coach and Regeneration. Check live power at rest, consumption, speed bands, braking events, estimates and history.
+- [ ] Check each app with demo data disabled, the Internet uplink off and the optional renderer disabled where available. Confirm that missing measurements are clearly marked. Check sleep and resume.
+- [ ] Verify update and removal on a test installation with disposable data. Keep a record of any firmware-specific gaps and redact identifying information before sharing logs.
+
+## Requesting a default listing
+
+Once the tested revision is available on `main`, open an [upstream issue](https://github.com/robertnisipeanu/mgu-store/issues/new) if a default listing is desired. Include actual hardware results and links to user feedback or development history. The following text is a draft.
+
+**Please review Freeway6/BMWeDriveApps as a removable default source**
+
+> Hello MGU Store maintainers,
+>
+> Would you consider [Freeway6/BMWeDriveApps](https://github.com/Freeway6/BMWeDriveApps) as a removable default source on the `main` branch?
+> It offers Charge Curve, Efficiency Coach, Preconditioning and Regeneration for the BMW i4. Drivers can compare charging sessions, see live energy consumption, estimate the impact of battery temperature on a charging stop and review recovered energy.
+>
+> All four apps have English and German interfaces and include iDrive 7 and 8 layouts. They use read-only vehicle measurements. The Store builds them locally from [source](https://github.com/Freeway6/BMWeDriveApps/blob/main/mgu-repo.json) with the car's own SDK. There are no native tools, install hooks, accounts, Internet permissions or companion services in the packages.
+>
+> The [screenshots and instructions](https://github.com/Freeway6/BMWeDriveApps#charge-curve), [technical notes](https://github.com/Freeway6/BMWeDriveApps/blob/main/docs/STORE.md), [development history](https://github.com/Freeway6/BMWeDriveApps/commits/main/) and [issue tracker](https://github.com/Freeway6/BMWeDriveApps/issues) are public. Feedback on compatibility and any changes needed for inclusion would be welcome.
+>
+> Thank you for reviewing the project.

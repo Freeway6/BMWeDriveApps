@@ -22,6 +22,9 @@ function copyDir(a, b) {
 }
 copyDir(path.join(ROOT, 'lib'), STAGE);
 copyDir(path.join(ROOT, 'kit', 'runtime'), path.join(STAGE, 'kit'));
+fs.writeFileSync(path.join(STAGE, 'kit', 'locale.json'), JSON.stringify({
+    language: 'de', strings: require('../i18n/de.json'), resources: { en: { title: 'Charge Curve' }, de: { title: 'Ladekurve' } },
+}));
 const L = (m) => require(path.join(STAGE, m));
 
 let n = 0, failed = 0;
@@ -215,6 +218,77 @@ test('coach: slices by speed band, the usual, the last km', () => {
 });
 
 /* ---------------- ev_core: German formats ---------------- */
+test('language: a delayed iDrive signal, fallback context, manual override and native menu updates', async () => {
+    const { tr, getLanguage, followLanguage } = L('ev_i18n'), C = L('ev_core');
+    let preference = 'auto', change, rows = 0;
+    const calls = [], titles = [], warnings = [];
+    followLanguage({
+        ui: {
+            id8: true,
+            comp: (name) => name === 'BTN_SETTINGS' && { getStringBundle: () => ({ setStrings: (r) => titles.push(r.title) }) },
+        },
+        settings: { get: () => preference, onChange: (fn) => { change = (v) => { preference = v; fn('language'); }; } },
+        signals: { watch: async (name, id, fields) => {
+            calls.push([name.split('.').pop(), id, fields.currentDisplayLanguage]);
+            return { available: true };
+        } },
+        log: { warn: (e) => warnings.push(e) },
+        refreshSettings: async () => { rows++; },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual(calls.map((x) => x.slice(0, 2)), [['HMIContext2', '1'], ['HMIContext', 'HMI_CID']]);
+    assert.strictEqual(getLanguage(), 'en');
+    assert.strictEqual(C.fmt(12.345, 1), '12.3');
+    const now = new Date(2026, 10, 20, 12, 0).getTime();
+    assert.strictEqual(C.when(new Date(2026, 10, 19, 8, 5).getTime(), now), 'Thu 08:05');
+    assert.strictEqual(C.when(new Date(2026, 9, 3, 14, 5).getTime(), now), '3 Oct 14:05');
+    calls[1][2]('DEUTSCH');
+    assert.strictEqual(tr('Target {0} %', 70), 'Ziel 70 %');
+    assert.strictEqual(tr('0x07 Speed 70'), '0x07 Speed 70', 'no translation inside diagnostic values');
+    calls[0][2]('FRANCAIS');
+    calls[1][2]('DEUTSCH');
+    assert.strictEqual(getLanguage(), 'en', 'iDrive 8 takes precedence and other languages fall back to English');
+    change('de');
+    calls[0][2]('ENGLISH');
+    assert.strictEqual(getLanguage(), 'de');
+    change('auto');
+    assert.strictEqual(getLanguage(), 'en');
+    calls[0][2]('de-DE');
+    assert.strictEqual(getLanguage(), 'de');
+    assert.strictEqual(calls.length, 2, 'no duplicate subscriptions');
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual(titles, ['Charge Curve', 'Ladekurve', 'Charge Curve', 'Ladekurve', 'Charge Curve', 'Ladekurve']);
+    assert.strictEqual(rows, titles.length);
+    assert.deepStrictEqual(warnings, []);
+});
+test('language: missing iDrive interfaces leave manual selection available', async () => {
+    const { followLanguage, getLanguage } = L('ev_i18n');
+    let pref = 'auto', select;
+    const ids = [];
+    followLanguage({
+        ui: { id8: false }, log: { warn() {} },
+        settings: { get: () => pref, onChange: (fn) => { select = fn; } },
+        signals: { watch: async (name, id) => { ids.push(id); throw new Error('interface absent'); } },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual(ids, ['HMI_CID', '1']);
+    assert.strictEqual(getLanguage(), 'en');
+    pref = 'de'; select('language');
+    assert.strictEqual(getLanguage(), 'de');
+});
+test('language: local diagnostic log page and size change with the active language', () => {
+    const { qrLogSheet } = L('kit/qrlog'), { setLanguage, t } = L('kit/i18n');
+    const sheet = qrLogSheet({ file: path.join(STAGE, 'no-log'), app: 'preview', version: '1' });
+    const draw = (language) => {
+        setLanguage(language);
+        const words = [];
+        sheet.draw({ clear() {}, fillRect() {}, roundRect() {}, strokeRoundRect() {}, text: (s) => words.push(t(s)) }, L('kit/themes').theme('edrive'));
+        return words;
+    };
+    const en = draw('en'), de = draw('de');
+    assert(en.includes('Page 1 / 1') && en.includes('Size · Medium'));
+    assert(de.includes('Seite 1 / 1') && de.includes('Größe · Mittel'));
+});
 test('core: decimal comma, German weekdays, durations', () => {
     const C = L('ev_core');
     assert.strictEqual(C.fmt(12.345, 1), '12,3');
@@ -284,12 +358,12 @@ function loadApp(name) {
 
 test('charge: 73 % BMS vs 70 % usable, fallback, signal loss and recovery on the live recorder', async () => {
     const { spec, values, impl } = loadApp('charge');
-    const C = L('ev_core'), D = L('ev_livedoc'), write = C.writeJson;
+    const C = L('ev_core'), write = C.writeJson;
     const settings = { get: (k) => values[k], onChange() {} };
     const energy = (stored) => be(stored + 5000, 2).concat(be(13070, 2)); // 80.70 kWh usable
     const table = { '7:E5C7': energy(5649), '7:E5CE': be(7300, 2), '7:E54D': be(38000, 2),
         '7:E561': be(-200, 4), '7:DDC0': be(2000, 2).concat(be(2200, 2), be(2100, 2)) };
-    const dataDir = tmpDir(), realNow = Date.now, sent = [];
+    const dataDir = tmpDir(), realNow = Date.now;
     let eng, offset = 0;
     Date.now = () => realNow() + offset;
     const read = async (done, ms) => {
@@ -300,13 +374,12 @@ test('charge: 73 % BMS vs 70 % usable, fallback, signal loss and recovery on the
     try {
         C.writeJson = () => {}; // leave the shared preconditioning grid untouched
         eng = impl.background({ settings, spec, signals: fakeSignals(table), dataDir, log: quiet });
-        eng.link.enabled = () => true;
-        eng.link.put = (slot, doc) => { if (slot === 'state') sent.push(doc); };
         eng.setVisible(true);
         assert(await until(() => eng.hv.last.temp));
         const now = () => eng.view().now;
         assert.strictEqual(now().soc, 70);
-        assert.strictEqual(sent[0].soc, 70, 'same level sent to the phone');
+        assert.strictEqual(eng.link, undefined, 'no phone transport in the Store app');
+        assert.strictEqual(eng.liveSend, undefined);
         assert.strictEqual(now().socSource, 'energy');
         assert.strictEqual(eng.hv.last.soc, undefined, 'no second read on the live page');
         eng.drawn(true);
@@ -333,12 +406,14 @@ test('charge: 73 % BMS vs 70 % usable, fallback, signal loss and recovery on the
         assert.strictEqual(o.points[0][1], 70);
         table['7:E5C7'] = energy(5689);
         await read(() => o.soc1 === 70.5);
-        const state = () => D.stateDoc(eng.view(), liveOpts(Date.now()));
+        const state = () => {
+            const soc = L('ev_charge').curveSoc(o, now());
+            return { soc, fc: L('ev_forecast').forecast(soc, 20, now().kwIn, { ac: true }) };
+        };
         assert.strictEqual(state().fc[0][1], 70.5, 'forecast uses the newly measured level');
-        const points = o.points.length, kwh = o.kwh, t = o.t1, messages = sent.length;
+        const points = o.points.length, kwh = o.kwh, t = o.t1;
         table['7:E5C7'] = energy(9000);
         table['7:E5CE'] = be(8100, 2);
-        eng.liveSend();
         await read(() => o.t1 > t);
         assert.strictEqual(now().soc, 81, 'marked BMS fallback on an implausible energy pair');
         assert.strictEqual(o.cross['80'], undefined, 'no spurious 80 % crossing');
@@ -355,15 +430,47 @@ test('charge: 73 % BMS vs 70 % usable, fallback, signal loss and recovery on the
         assert.strictEqual(state().soc, null, 'no substitution from the open session');
         assert.strictEqual(state().fc, null);
         assert.strictEqual(o.points.length, points, 'no curve point at a stale percentage');
-        assert.strictEqual(sent.length, messages, 'no new timestamp on the old reading or a different scale');
         table['7:E5C7'] = energy(5730);
         await read(() => o.soc1 === 71);
         assert.strictEqual(state().soc, 71, 'recovers without restarting the app');
-        assert.strictEqual(sent[messages].soc, 71, 'the pending update uses the new measurement');
     } finally {
         if (eng) { eng.stop(); eng.store.flush(); }
         Date.now = realNow;
         C.writeJson = write;
+        fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+});
+
+test('preconditioning: plan with 70 % usable, label 73 % BMS fallback and expire stale estimates', async () => {
+    const { spec, values, impl } = loadApp('precond');
+    const settings = { get: (k) => values[k], onChange() {} };
+    const energy = be(10649, 2).concat(be(13070, 2));
+    const table = { '7:E5C7': energy, '7:E5CE': be(7300, 2), '7:E54D': be(38000, 2),
+        '7:E561': be(-200, 4), '7:DDC0': be(2000, 2).concat(be(2200, 2), be(2100, 2)) };
+    const dataDir = tmpDir(), realNow = Date.now;
+    const eng = impl.background({ settings, spec, signals: fakeSignals(table), dataDir, log: quiet });
+    const refresh = (soc) => until(() => {
+        if (eng.view().soc === soc) return true;
+        eng.readNow();
+        return false;
+    });
+    try {
+        eng.setVisible(true);
+        assert(await refresh(70));
+        assert.strictEqual(eng.view().socSource, 'energy');
+        assert.strictEqual(eng.hv.last.soc, undefined);
+        table['7:E5C7'] = be(10649, 2);
+        assert(await refresh(73));
+        assert.strictEqual(eng.view().socSource, 'bms');
+        Date.now = () => realNow() + 46000;
+        assert.strictEqual(eng.view().soc, null);
+        assert.strictEqual(eng.view().socSource, null);
+        table['7:E5C7'] = energy;
+        assert(await refresh(70));
+        assert.strictEqual(eng.view().socSource, 'energy');
+    } finally {
+        eng.stop();
+        Date.now = realNow;
         fs.rmSync(dataDir, { recursive: true, force: true });
     }
 });
@@ -565,8 +672,8 @@ test('live: pairing link, derived tokens, sealed documents bound to channel and 
     assert.strictEqual(raw.length, 12 + Buffer.byteLength(JSON.stringify(doc)) + 16, 'nonce | ciphertext | tag');
 });
 
-test('live: forecast of a DC charge and of an AC charge', () => {
-    const { forecast, minutesTo } = L('ev_livedoc');
+test('charge: local forecast for DC and AC', () => {
+    const { forecast, minutesTo } = L('ev_forecast');
     const fc = forecast(20, 30, 180, { battery: '83.9', peak: 205 });
     assert.deepStrictEqual(fc[0], [0, 20, 180]);
     assert.strictEqual(fc[fc.length - 1][1], 100);
@@ -724,19 +831,6 @@ test('live: TLS - a certificate no root knows: unchecked only with the fallback 
         assert.strictEqual(loose.status().tls, 'insecure');
         loose.stop();
     } finally { srv.close(); }
-});
-
-test('live: the QR code on the iPhone page holds the pairing link', () => {
-    const QR = L('kit/qr');
-    const { Pairing } = L('ev_live');
-    const url = Pairing.make().url('https://i4-live.someone.workers.dev');
-    const code = QR.encode(Buffer.from(url), { ecl: 'M' });
-    assert.ok(code.version <= 10, 'version ' + code.version + ' for ' + url.length + ' bytes');
-    const calls = [];
-    const w = L('ev_ui').qr({ fillRect: (x, y, ww, h, c) => calls.push([x, y, ww, h, c]) }, 0, 0, 340, url);
-    assert.strictEqual(w % (code.size + 8), 0, 'whole pixels a module');
-    assert.ok(w <= 340 && w >= 240, 'width ' + w);
-    assert.ok(calls.length < code.size * code.size / 3, calls.length + ' rectangles');
 });
 
 /* ---------------- the screen: iDrive 8's room beside the page ---------------- */

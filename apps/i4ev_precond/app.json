@@ -1,10 +1,17 @@
 {
   "id": "i4ev_precond",
-  "title": "Vorkonditionierung",
-  "description": "Ist der Akku warm genug zum Schnellladen? Zelltemperatur, wie schnell sie steigt, die zu erwartende DC-Leistung und Zeit bis 80 % jetzt und bei warmem Akku, und was eine Ankunft in 10, 20 oder 30 Minuten bringt (gelernt aus den Ladungen der Ladekurve, wenn sie installiert ist)",
-  "version": "0.4.0",
+  "title": "Preconditioning",
+  "description": "Check battery temperature and estimate DC charging power and time to target on arrival. This monitor cannot switch on battery heating.",
+  "texts": {
+    "de": {
+      "title": "Vorkonditionierung",
+      "description": "Akkutemperatur prüfen und DC-Ladeleistung und Ladezeit bei Ankunft schätzen. Die App zeigt Werte an und kann die Akkuheizung nicht einschalten."
+    }
+  },
+  "version": "0.5.0",
   "autostart": true,
   "vendor": "custom",
+  "author": "Freeway6",
   "loggingId": "I4PC",
   "iconGlyph": "temp",
   "mguHmi": [
@@ -34,37 +41,67 @@
     "de.bmw.infotainment.drivingexcitement.Efficiencytainment2": {
       "_optional": "the battery temperature the car sends itself (used when the battery unit's cell temperatures do not answer)",
       "statusBatteryTemperature": "rs"
+    },
+    "de.bmw.infotainment.hmi.hmicontext.HMIContext": {
+      "_optional": "automatic display language (manual selection still available)",
+      "_instances": "HMI_CID",
+      "currentDisplayLanguage": "rs"
+    },
+    "de.bmw.infotainment.hmi.hmicontext2.HMIContext2": {
+      "_optional": "automatic display language (manual selection still available)",
+      "_instances": "1",
+      "currentDisplayLanguage": "rs"
     }
   },
   "screens": [
     {
       "name": "MAIN",
       "kind": "canvas",
-      "title": "Vorkonditionierung",
+      "title": "Preconditioning",
       "buttons": [
         [
           "BTN_ACT",
-          "Aktualisieren"
+          "Refresh"
         ],
         [
           "BTN_PAGE",
-          "Nächste Seite"
+          "Next page"
         ],
         [
           "BTN_PREV",
-          "Vorherige Seite"
+          "Previous page"
         ],
         [
           "BTN_SETTINGS",
-          "Einstellungen"
+          "Settings"
         ]
       ]
     }
   ],
   "settings": [
     {
+      "key": "language",
+      "label": "Language / Sprache",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Automatic (iDrive)"
+        ],
+        [
+          "en",
+          "English"
+        ],
+        [
+          "de",
+          "Deutsch"
+        ]
+      ]
+    },
+    {
       "key": "charger",
-      "label": "Schnelllader",
+      "label": "DC charger",
       "type": "choice",
       "default": "300",
       "options": [
@@ -86,13 +123,13 @@
         ],
         [
           "300",
-          "300 kW und mehr"
+          "300 kW or more"
         ]
       ]
     },
     {
       "key": "target",
-      "label": "Ladeziel für die Prognose",
+      "label": "Charge target for estimates",
       "type": "choice",
       "default": "80",
       "options": [
@@ -112,7 +149,7 @@
     },
     {
       "key": "warmAt",
-      "label": "Warm genug ab (kälteste Zelle)",
+      "label": "Ready temperature (coldest cell)",
       "type": "number",
       "unit": "°C",
       "default": 25,
@@ -131,28 +168,28 @@
           "add": 32
         }
       },
-      "group": "Akku und Temperatur"
+      "group": "Battery and temperature"
     },
     {
       "key": "battery",
-      "label": "Akku",
+      "label": "Battery",
       "type": "choice",
       "default": "83.9",
       "options": [
         [
           "83.9",
-          "83,9 kWh (eDrive40, xDrive40, M50)"
+          "83.9 kWh (eDrive40, xDrive40, M50)"
         ],
         [
           "70.2",
-          "70,2 kWh (eDrive35)"
+          "70.2 kWh (eDrive35)"
         ]
       ],
-      "group": "Akku und Temperatur"
+      "group": "Battery and temperature"
     },
     {
       "key": "tempUnit",
-      "label": "Temperatureinheit",
+      "label": "Temperature unit",
       "type": "choice",
       "default": "c",
       "options": [
@@ -165,21 +202,21 @@
           "Fahrenheit"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "theme",
-      "label": "Farbschema",
+      "label": "Colour scheme",
       "type": "choice",
       "default": "edrive",
       "options": [
         [
           "edrive",
-          "eDrive Blau"
+          "eDrive Blue"
         ],
         [
           "m_red",
-          "M Rot"
+          "M Red"
         ],
         [
           "m_tricolour",
@@ -187,59 +224,59 @@
         ],
         [
           "ice",
-          "Eisweiß"
+          "Ice White"
         ],
         [
           "amber",
-          "Nacht-Bernstein"
+          "Night Amber"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "layout",
-      "label": "Bildschirmaufteilung",
+      "label": "Screen layout",
       "type": "choice",
       "default": "full",
       "options": [
         [
           "full",
-          "Vollbild"
+          "Full screen"
         ],
         [
           "standard",
           "Standard"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "renderer",
-      "label": "Grafikmodus",
+      "label": "Graphics mode",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "GPU, 60 Bilder/s (Standard)"
+          "GPU, 60 fps (default)"
         ],
         [
           "software",
           "Software"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "diagPage",
-      "label": "Diagnoseseite anzeigen",
+      "label": "Show diagnostics page",
       "type": "bool",
       "default": false,
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     },
     {
       "key": "battOffset",
-      "label": "Korrektur der Akkutemperatur im Fahrzeugsignal",
+      "label": "Battery temperature offset for vehicle signal",
       "type": "number",
       "unit": "°C",
       "default": -50,
@@ -252,28 +289,28 @@
       "when": {
         "diagPage": true
       },
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     },
     {
       "key": "demo",
-      "label": "Demodaten",
+      "label": "Demo data",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "Automatisch bei fehlender Verbindung"
+          "Automatic when disconnected"
         ],
         [
           "on",
-          "Immer"
+          "Always"
         ],
         [
           "off",
-          "Nie"
+          "Never"
         ]
       ],
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     }
   ],
   "config": {

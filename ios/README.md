@@ -1,5 +1,10 @@
 # i4 Laden: die Ladekurve auf iPhone und Apple Watch
 
+> **Separates Entwicklungsprojekt.** Die Store-Ausgabe der Ladekurve ab 0.6.0 hat keine
+> Smartphone-Kopplung und sendet keine Daten. Für Tests ohne Auto gibt es
+> [die simulierte Ladung](../relay/README.md#ohne-auto-ausprobieren).
+> Die folgenden Hinweise zur Headunit beziehen sich auf frühere Versionen mit Live-Funktion.
+
 Die App zeigt die Ladung, die die Ladekurve auf der Headunit gerade aufzeichnet:
 - Ladestand, Leistung und Zelltemperatur;
 - die Zeit bis zum Ziel und bis 100 %;
@@ -18,7 +23,7 @@ erscheint sie auch im Smart Stack der Apple Watch. Die **Watch-App** hat eigene 
 - einen Mac mit Xcode 16 oder neuer, dazu [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`;
 - ein iPhone mit iOS 18 und eine Apple Watch mit watchOS 11 (oder neuer);
 - einen Apple-Account. Ein kostenloser genügt (in Xcode „Personal Team“), siehe unten;
-- das Relay (`relay/README.md`) und die Ladekurve ab Version 0.3.0 im Auto.
+- das [Relay](../relay/README.md) mit simulierten Werten oder eine ältere Ladekurve mit Kopplungsfunktion.
 
 ## Bauen und installieren
 
@@ -62,7 +67,9 @@ reached“, nimmt Apple bis zu 7 Tage lang keine neue ID an. Bis dahin geht die 
 3. Sobald Apple wieder neue IDs annimmt: `xcodegen` ohne `--spec`, dann wieder **Run**. Die iPhone-App behält ihre
    ID und damit ihre Kopplung; Live-Aktivität und Uhr bekommen `<I4_APP_ID>.widgets` usw.
 
-## Koppeln
+## Koppeln mit einer früheren Version
+
+[Frühere Einrichtungsseite im Auto](legacy-charge-phone.png)
 
 1. Im Auto: Ladekurve öffnen, Einstellungen → **Live auf iPhone und Apple Watch** einschalten.
 2. Zur Seite **iPhone** blättern: Dort steht ein QR-Code.
