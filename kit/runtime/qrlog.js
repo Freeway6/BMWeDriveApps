@@ -19,6 +19,8 @@ const path = require('path');
 const zlib = require('zlib');
 const qr = require('./qr');
 const { pill, TOP } = require('./sheet');
+// [BMWeDriveApps] Translate dynamic controls before combining a label with its value.
+const { t: translate } = require('./i18n');
 
 const SIZES = {
     // (on the car's 1920 x 720 screen: about 6, 5 and 3 screen pixels a module; version 23 is left out, a common
@@ -129,7 +131,7 @@ function qrLogSheet(opts) {
     const BUTTONS = [
         { id: 'prev', label: () => 'Previous', run: () => { turn(-1); return null; } },
         { id: 'next', label: () => 'Next', run: () => { turn(1); return null; } },
-        { id: 'size', label: () => 'Size: ' + SIZES[st.size].label, run: () => { nextSize(); return null; } },
+        { id: 'size', label: () => translate('Size') + ' · ' + translate(SIZES[st.size].label), run: () => { nextSize(); return null; } },
         { id: 'refresh', label: () => 'Refresh', run: () => { load(); return null; } },
         { id: 'back', label: () => 'Back', run: () => 'close' },
     ];
@@ -166,7 +168,7 @@ function qrLogSheet(opts) {
             // the text and the buttons on the right
             const tx = x0 + box + 50, tw = 1600 - 40 - tx;
             r.text('QR log', tx, TOP + 46, 34, t.text, { font: 'bold' });
-            r.text('Page ' + (st.page + 1) + ' of ' + st.list.length, tx, TOP + 92, 26, t.text);
+            r.text(translate('Page') + ' ' + (st.page + 1) + ' / ' + st.list.length, tx, TOP + 92, 26, t.text);
             const help = ['Take a photo of every page and add', 'the photos to your issue on GitHub.', 'The newest lines are on page 1.'];
             // (a phone's QR reader shows gibberish after the first line: the log is compressed, we decode the photos)
             help.forEach((h, i) => r.text(h, tx, TOP + 138 + i * 32, 22, t.dim));

@@ -1,11 +1,17 @@
 {
   "id": "i4ev_charge",
-  "title": "Ladekurve",
-  "description": "Zeichnet jede Ladung auf, solange die Headunit an ist: Leistung über dem Ladestand, Zelltemperatur, Energie, Zeit je 10 % und Kosten, verglichen mit deiner besten Ladung; lernt, was dein Auto bei welchem Ladestand und welcher Temperatur wirklich lädt (die Vorkonditionierung nutzt das). Auf Wunsch live auf iPhone und Apple Watch (Ende-zu-Ende verschlüsselt, über das Internet-Uplink des Stores)",
-  "version": "0.5.1",
+  "title": "Charge Curve",
+  "description": "Record AC and DC sessions, compare charging curves and track cell temperature, energy, estimated cost and time to target.",
+  "texts": {
+    "de": {
+      "title": "Ladekurve",
+      "description": "AC- und DC-Ladungen aufzeichnen, Ladekurven vergleichen und Zelltemperatur, Energie, geschätzte Kosten und Restzeit im Blick behalten."
+    }
+  },
+  "version": "0.6.0",
   "autostart": true,
-  "internet": true,
   "vendor": "custom",
+  "author": "Freeway6",
   "loggingId": "I4CH",
   "iconGlyph": "battery",
   "mguHmi": [
@@ -39,41 +45,71 @@
     "de.bmw.infotainment.lsc.LSCDataSink": {
       "_optional": "the pack voltage the car sends itself (Diagnostics page only)",
       "statusHighVoltageStorage": "s"
+    },
+    "de.bmw.infotainment.hmi.hmicontext.HMIContext": {
+      "_optional": "automatic display language (manual selection still available)",
+      "_instances": "HMI_CID",
+      "currentDisplayLanguage": "rs"
+    },
+    "de.bmw.infotainment.hmi.hmicontext2.HMIContext2": {
+      "_optional": "automatic display language (manual selection still available)",
+      "_instances": "1",
+      "currentDisplayLanguage": "rs"
     }
   },
   "screens": [
     {
       "name": "MAIN",
       "kind": "canvas",
-      "title": "Ladekurve",
+      "title": "Charge Curve",
       "buttons": [
         [
           "BTN_ACT",
-          "Letzte Ladung"
+          "Last session"
         ],
         [
           "BTN_PIN",
-          "Ladungen"
+          "Sessions"
         ],
         [
           "BTN_PAGE",
-          "Nächste Seite"
+          "Next page"
         ],
         [
           "BTN_PREV",
-          "Vorherige Seite"
+          "Previous page"
         ],
         [
           "BTN_SETTINGS",
-          "Einstellungen"
+          "Settings"
         ]
       ]
     }
   ],
   "settings": [
     {
+      "key": "language",
+      "label": "Language / Sprache",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Automatic (iDrive)"
+        ],
+        [
+          "en",
+          "English"
+        ],
+        [
+          "de",
+          "Deutsch"
+        ]
+      ]
+    },
+    {
       "key": "target",
-      "label": "Ladeziel für die Prognose",
+      "label": "Charge target for estimates",
       "type": "choice",
       "default": "80",
       "options": [
@@ -93,48 +129,24 @@
     },
     {
       "key": "battery",
-      "label": "Akku",
+      "label": "Battery",
       "type": "choice",
       "default": "83.9",
       "options": [
         [
           "83.9",
-          "83,9 kWh (eDrive40, xDrive40, M50)"
+          "83.9 kWh (eDrive40, xDrive40, M50)"
         ],
         [
           "70.2",
-          "70,2 kWh (eDrive35)"
+          "70.2 kWh (eDrive35)"
         ]
       ],
-      "group": "Akku und Ladungen"
-    },
-    {
-      "key": "live",
-      "label": "Live auf iPhone und Apple Watch",
-      "type": "bool",
-      "default": false,
-      "group": "iPhone und Apple Watch"
-    },
-    {
-      "key": "liveEvery",
-      "label": "Sendeintervall beim Laden",
-      "type": "number",
-      "unit": "s",
-      "default": 15,
-      "steps": [
-        10,
-        15,
-        30,
-        60
-      ],
-      "when": {
-        "live": true
-      },
-      "group": "iPhone und Apple Watch"
+      "group": "Battery and charging"
     },
     {
       "key": "priceDc",
-      "label": "Preis DC-Laden",
+      "label": "DC charging price",
       "type": "number",
       "unit": "€/kWh",
       "default": 0.59,
@@ -158,29 +170,29 @@
         0.89
       ],
       "labels": {
-        "0": "Keine Kostenschätzung",
-        "0.29": "0,29 €/kWh",
-        "0.34": "0,34 €/kWh",
-        "0.39": "0,39 €/kWh",
-        "0.44": "0,44 €/kWh",
-        "0.49": "0,49 €/kWh",
-        "0.52": "0,52 €/kWh",
-        "0.54": "0,54 €/kWh",
-        "0.57": "0,57 €/kWh",
-        "0.59": "0,59 €/kWh",
-        "0.62": "0,62 €/kWh",
-        "0.64": "0,64 €/kWh",
-        "0.69": "0,69 €/kWh",
-        "0.74": "0,74 €/kWh",
-        "0.79": "0,79 €/kWh",
-        "0.84": "0,84 €/kWh",
-        "0.89": "0,89 €/kWh"
+        "0": "Do not estimate cost",
+        "0.29": "€0.29/kWh",
+        "0.34": "€0.34/kWh",
+        "0.39": "€0.39/kWh",
+        "0.44": "€0.44/kWh",
+        "0.49": "€0.49/kWh",
+        "0.52": "€0.52/kWh",
+        "0.54": "€0.54/kWh",
+        "0.57": "€0.57/kWh",
+        "0.59": "€0.59/kWh",
+        "0.62": "€0.62/kWh",
+        "0.64": "€0.64/kWh",
+        "0.69": "€0.69/kWh",
+        "0.74": "€0.74/kWh",
+        "0.79": "€0.79/kWh",
+        "0.84": "€0.84/kWh",
+        "0.89": "€0.89/kWh"
       },
-      "group": "Akku und Ladungen"
+      "group": "Battery and charging"
     },
     {
       "key": "priceAc",
-      "label": "Preis AC-Laden",
+      "label": "AC charging price",
       "type": "number",
       "unit": "€/kWh",
       "default": 0.3,
@@ -201,33 +213,33 @@
         0.59
       ],
       "labels": {
-        "0": "Keine Kostenschätzung",
-        "0.1": "0,10 €/kWh",
-        "0.15": "0,15 €/kWh",
-        "0.2": "0,20 €/kWh",
-        "0.25": "0,25 €/kWh",
-        "0.28": "0,28 €/kWh",
-        "0.3": "0,30 €/kWh",
-        "0.32": "0,32 €/kWh",
-        "0.35": "0,35 €/kWh",
-        "0.39": "0,39 €/kWh",
-        "0.44": "0,44 €/kWh",
-        "0.49": "0,49 €/kWh",
-        "0.54": "0,54 €/kWh",
-        "0.59": "0,59 €/kWh"
+        "0": "Do not estimate cost",
+        "0.1": "€0.10/kWh",
+        "0.15": "€0.15/kWh",
+        "0.2": "€0.20/kWh",
+        "0.25": "€0.25/kWh",
+        "0.28": "€0.28/kWh",
+        "0.3": "€0.30/kWh",
+        "0.32": "€0.32/kWh",
+        "0.35": "€0.35/kWh",
+        "0.39": "€0.39/kWh",
+        "0.44": "€0.44/kWh",
+        "0.49": "€0.49/kWh",
+        "0.54": "€0.54/kWh",
+        "0.59": "€0.59/kWh"
       },
-      "group": "Akku und Ladungen"
+      "group": "Battery and charging"
     },
     {
       "key": "logAc",
-      "label": "AC-Ladungen auch aufzeichnen",
+      "label": "Also record AC charging",
       "type": "bool",
       "default": true,
-      "group": "Akku und Ladungen"
+      "group": "Battery and charging"
     },
     {
       "key": "tempUnit",
-      "label": "Temperatureinheit",
+      "label": "Temperature unit",
       "type": "choice",
       "default": "c",
       "options": [
@@ -240,21 +252,21 @@
           "Fahrenheit"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "theme",
-      "label": "Farbschema",
+      "label": "Colour scheme",
       "type": "choice",
       "default": "edrive",
       "options": [
         [
           "edrive",
-          "eDrive Blau"
+          "eDrive Blue"
         ],
         [
           "m_red",
-          "M Rot"
+          "M Red"
         ],
         [
           "m_tricolour",
@@ -262,52 +274,52 @@
         ],
         [
           "ice",
-          "Eisweiß"
+          "Ice White"
         ],
         [
           "amber",
-          "Nacht-Bernstein"
+          "Night Amber"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "layout",
-      "label": "Bildschirmaufteilung",
+      "label": "Screen layout",
       "type": "choice",
       "default": "full",
       "options": [
         [
           "full",
-          "Vollbild"
+          "Full screen"
         ],
         [
           "standard",
           "Standard"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "renderer",
-      "label": "Grafikmodus",
+      "label": "Graphics mode",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "GPU, 60 Bilder/s (Standard)"
+          "GPU, 60 fps (default)"
         ],
         [
           "software",
           "Software"
         ]
       ],
-      "group": "Anzeige und Einheiten"
+      "group": "Display and units"
     },
     {
       "key": "sample",
-      "label": "Messintervall beim Laden",
+      "label": "Sampling interval while charging",
       "type": "number",
       "unit": "s",
       "default": 2,
@@ -316,66 +328,61 @@
         5,
         10
       ],
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     },
     {
       "key": "signMode",
-      "label": "Stromrichtung des Akkus",
+      "label": "Battery current direction",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "Automatisch (gelernt)"
+          "Automatic (learned)"
         ],
         [
           "normal",
-          "Wie in app.json"
+          "As set in app.json"
         ],
         [
           "reversed",
-          "Umgekehrt"
+          "Reversed"
         ]
       ],
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     },
     {
       "key": "diagPage",
-      "label": "Diagnoseseite anzeigen",
+      "label": "Show diagnostics page",
       "type": "bool",
       "default": false,
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     },
     {
       "key": "demo",
-      "label": "Demodaten",
+      "label": "Demo data",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "Automatisch bei fehlender Verbindung"
+          "Automatic when disconnected"
         ],
         [
           "on",
-          "Immer"
+          "Always"
         ],
         [
           "off",
-          "Nie"
+          "Never"
         ]
       ],
-      "group": "Diagnose und Demo"
+      "group": "Diagnostics and demo"
     }
   ],
   "config": {
     "hv": {
       "comment": "UDS identifiers of the high-voltage battery (lib/ev_hv.js DEFAULTS has the full lists: soc, energy, volt, amp, temp, cellV, odo, dcPlug). A key here replaces that list for this app, e.g. \"amp\": [{ \"did\": \"E561\", \"bytes\": 4, \"factor\": 0.01, \"signed\": true, \"min\": -1000, \"max\": 1000 }]. powerSign: kW out of the battery = V x A / 1000 x powerSign; the app learns it by itself (setting Battery current direction)."
-    },
-    "live": {
-      "comment": "The relay the head unit sends the charge to (relay/README.md): its address, e.g. https://i4-live.<name>.workers.dev. Empty: live is off. tls: fallback (the default: without a checked certificate when neither Node 8 nor lib/ev_roots.js know its root; the content stays end-to-end encrypted) or strict.",
-      "relay": "https://i4-live.bmw-e75601.workers.dev",
-      "tls": "fallback"
     }
   }
 }

@@ -12,17 +12,23 @@ needs. Local changes carry the marker `[BMWeDriveApps]`.
 - `runtime/gauges.js` – larger page tabs on wide displays, chart axis sizing, single data points, signed areas
   and dashes with consistent lengths across different sampling rates.
 - `runtime/themes.js` – the eDrive Blau colour scheme.
-- `runtime/mgu.js` and `tools/build.py` – preserve saved themes, omit the iDrive 7 layout setting on iDrive 8
-  and keep the decimal place when converting the coach's short distances to miles.
+- `runtime/mgu.js` and `tools/build.py` preserve saved themes, omit the iDrive 7 layout setting on iDrive 8
+  and keep the locale-specific decimal separator when converting short distances to miles.
+- `runtime/i18n.js` supports exact message lookup and changing the UI language in bilingual packages.
+  `runtime/mgu.js` exposes a settings refresh for the native HMI. `tools/build.py` supplies both RHMI text
+  bundles, the differences for runtime language changes, author, licence information and HMI compatibility.
+  `runtime/fonts/UFL.txt` carries the Ubuntu Font Licence.
 - `runtime/sheet.js` – six complete settings rows, including the kit's QR log.
+- `runtime/qrlog.js` translates the local log viewer's page and size labels at draw time.
+- `tools/preview.js` reports the language selected with `--set language=de` or `--set language=en`.
 
 ## Files
 
 - `runtime/` – what an app runs on (screens, drawing, settings, UDS over the head unit's diagnostic link, fonts)
 - `platform/` – the app permissions every package carries
 - `tools/build.py` (+ `pack_data.py`, `localize.py`, `locale-revisions.json`, `oapgen/`) – builds an app;
-  `tools/build.py` in the repository root calls it after copying `lib/` into the app, on a copy of this folder
-  with the German atlases and catalog of `i18n/` (dist/.kit-de)
+  `tools/build.py` in the repository root stages a clean app with selected modules from `lib/`,
+  both languages, notices and extended Latin font atlases in `dist/`.
 - `tools/preview.js`, `tools/hu-stub.js` – run a built app on a PC with demo data (`tools/preview.sh`)
 - `tools/extract_sdk.js`, `check_signals.py`, `sigdoc.py`, `make_icon.js` – SDK and signal helpers
 - `tools/bake_fonts.py` – the glyph baker; `tools/bake_german.py` in the repository root uses it for the German

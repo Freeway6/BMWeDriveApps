@@ -2,7 +2,15 @@
 // Local display translation only. Never use this on signal names, IDs or stored settings.
 const locale = require('./locale.json');
 const dict = locale.strings || {};
-const language = locale.language || 'en';
+// [BMWeDriveApps] The car runs each app in its own process. Its display language
+// can change without restarting the recorder or reloading saved settings.
+let language = locale.language || 'en';
+function setLanguage(next) {
+    if (!locale.resources || !locale.resources[next] || language === next) return false;
+    language = next;
+    cache.clear();
+    return true;
+}
 const localizedValues = new Set(Object.values(dict));
 const cache = new Map();
 function getLanguage() { return language; }
@@ -33,7 +41,7 @@ function plural(n, one, other, lang) {
 const folded = Object.create(null);
 Object.keys(dict).forEach((key) => { folded[key.toLowerCase()] = dict[key]; });
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const phrases = Object.keys(dict).filter((s) => s.length >= 4 && s.indexOf('|') < 0).sort((a, b) => b.length - a.length);
+const phrases = locale.resources ? [] : Object.keys(dict).filter((s) => s.length >= 4 && s.indexOf('|') < 0).sort((a, b) => b.length - a.length);
 // Spanish: a text found only through a key of another case takes the case the English draws it in:
 // "HARDEST STOP" by "Hardest stop" stays uppercase, "Dial" by "dial" starts with a capital, "shifts" in
 // a sentence by "Shifts" starts small (unless the translation starts with an acronym such as HUD).
@@ -49,6 +57,9 @@ const pattern = new RegExp('(^|[^A-Za-z0-9_./])(' + phrases.map(escape).join('|'
 function t(value) {
     const s = String(value == null ? '' : value);
     if (language === 'en') return s;
+    // [BMWeDriveApps] Match complete messages only. Raw diagnostic replies, units
+    // and interpolated values must never go through substring substitution.
+    if (locale.resources) return Object.prototype.hasOwnProperty.call(dict, s) ? dict[s] : s;
     if (!/[A-Za-z]/.test(s)) return s; // numeric telemetry / already translated labels: hot path
     if (s.trim() === 'rpm') return s; // preserve the physical unit; uppercase RPM headings may translate
     if (cache.has(s)) return cache.get(s);
@@ -78,4 +89,4 @@ function t(value) {
     cache.set(s, out);
     return out;
 }
-module.exports = { t, plural, PLURAL_RULES, dict, getLanguage };
+module.exports = { t, plural, PLURAL_RULES, dict, getLanguage, setLanguage };
