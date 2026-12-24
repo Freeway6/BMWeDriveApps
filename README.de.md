@@ -5,12 +5,12 @@
 Vier unabhängige Apps für den **BMW i4 (G26)** mit iDrive 8 und den [MGU Store](https://github.com/robertnisipeanu/mgu-store).
 Die Pakete enthalten auch eine Oberfläche für iDrive 7. Welche Signale zur Verfügung stehen, hängt von Modell und Softwarestand ab.
 
-| App | Was sie zeigt |
-|---|---|
-| **Ladekurve** | Zeichnet AC- und DC-Ladungen mit Leistung, Ladestand, Zelltemperatur, Energie, geschätzten Kosten und der Zeit pro 10 % auf. Vergleicht jede Ladung mit deiner besten und lernt, was dein Auto bei welcher Temperatur wirklich lädt. |
-| **Vorkonditionierung** | Ist der Akku warm genug zum Schnellladen? Zeigt Zelltemperatur, Aufwärmrate, die erwartete DC-Leistung und die Zeit bis 80 % (jetzt und bei warmem Akku) und was eine Ankunft in 10, 20 oder 30 Minuten bringt. |
-| **Rekuperation** | Zeigt die zurückgewonnene Energie pro Fahrt und insgesamt, ihren Anteil am Verbrauch und die gewonnene Reichweite. Vergleicht die zurückgewonnene Bewegungsenergie nach Bremsstärke. |
-| **Effizienz-Coach** | Zeigt den Live-Verbrauch, den Durchschnitt der letzten Kilometer und die geschätzte Reichweite. Vergleiche deinen Verbrauch bei gleichem Tempo oder nach Außentemperatur, Fahrmodus und Klima. |
+| Symbol | App | Was sie zeigt | Version |
+| :---: | --- | --- | --- |
+| <img src="apps/i4ev_charge/icon.png" width="56" alt=""> | **Charge Curve** | Zeichnet AC- und DC-Ladungen auf. Vergleicht Ladekurven und zeigt Ladestand, Leistung, Zelltemperatur, Energie, geschätzte Kosten und Zeit pro 10 % an. | 0.6.1 |
+| <img src="apps/i4ev_coach/icon.png" width="56" alt=""> | **Efficiency Coach** | Zeigt Live-Verbrauch, Durchschnitt und geschätzte Reichweite. Vergleicht Fahrten nach Tempo, Außentemperatur, Fahrmodus und Klima. | 0.5.1 |
+| <img src="apps/i4ev_precond/icon.png" width="56" alt=""> | **Preconditioning** | Zeigt Zelltemperatur und Aufwärmrate. Schätzt DC-Ladeleistung und Zeit bis 80 % für den aktuellen Zeitpunkt und bei Ankunft in 10, 20 oder 30 Minuten. | 0.5.1 |
+| <img src="apps/i4ev_regen/icon.png" width="56" alt=""> | **Regeneration** | Zeigt zurückgewonnene Energie, ihren Anteil am Verbrauch und den Reichweitengewinn. Vergleicht die Rekuperation nach Bremsstärke. | 0.5.1 |
 
 > Unabhängiges Projekt ohne Verbindung zu BMW. Bitte die Apps nur im Stand oder als Beifahrer bedienen.
 > Die Apps lesen Fahrzeugwerte. Schätzungen dienen der Orientierung. Maßgeblich sind die Anzeigen und Hinweise des Fahrzeugs.
@@ -19,8 +19,8 @@ Die Pakete enthalten auch eine Oberfläche für iDrive 7. Welche Signale zur Ver
 
 1. Im geparkten Auto mit stabiler Stromversorgung den bereits installierten [MGU Store](https://github.com/robertnisipeanu/mgu-store#requirements) öffnen.
 2. Unter **Sources → Add source** die Quelle `Freeway6/BMWeDriveApps` eingeben. Unter **Branch** den Zweig `main` wählen. Für einen laufenden Test den zugehörigen Zweig über **Find branch** auswählen.
-3. Die Versionen prüfen. Die zweisprachige Ladekurve trägt die Version **0.6.0**, die drei anderen Apps jeweils **0.5.0**. Die gewünschten Apps einzeln auswählen und **Install** antippen. Der Store baut die Apps im Fahrzeug mit dem SDK einer bereits vorhandenen Original-App.
-4. Bei iDrive 8 die Installation im Stand über **Settings → Restart head unit** abschließen. Aktualisierungen stehen unter **Installed** bereit.
+3. Die Versionen mit der Tabelle oben vergleichen. Die gewünschten Apps einzeln auswählen und **Install** antippen. Der Store baut die Apps im Fahrzeug mit dem SDK einer bereits vorhandenen Original-App.
+4. Bei iDrive 8 die Installation im Stand über **Settings → Restart head unit** abschließen. Aktualisierungen stehen unter **Installed** bereit. Bis zum Update kann der Store noch das bisherige Symbol anzeigen.
 
 Das Repository lässt sich als eigene Quelle hinzufügen. Über die Aufnahme in die Liste der vorinstallierten Quellen entscheidet das Store-Team gesondert.
 
@@ -30,7 +30,7 @@ In jeder App unter **Einstellungen → Sprache / Language** eine der drei Option
 
 - **Automatisch (iDrive)** übernimmt Deutsch bei deutscher Displaysprache. Für andere Sprachen oder ein fehlendes Sprachsignal ist Englisch voreingestellt.
 - **Deutsch** und **English** wechseln die Sprache sofort und bleiben für diese App gespeichert. Messwerte, Aufzeichnungen, Einheiten und Farbschema bleiben erhalten.
-- Der Store und das Fahrzeugmenü bestimmen die Sprache ihrer eigenen Einträge unabhängig von der Auswahl in der App.
+- Die App-Namen bleiben im Store, in der iDrive-App-Liste und in der Kopfzeile auf Englisch. Die Beschreibungen im Store folgen der Store-Sprache.
 
 ## Bedienung im i4
 
@@ -41,10 +41,10 @@ Temperaturgrenze oder den Nullpunkt.
 
 | Aufgabe | So geht es |
 |---|---|
-| Eine Ladung vergleichen | In **Ladungen** auf eine Zeile tippen. Unter **Kurve** mit **Neuere** und **Ältere** wechseln oder **Als Referenz** wählen. **Referenz lösen** schaltet zurück zum automatischen Vergleich. |
-| Den Ladestopp planen | In **Vorkonditionierung** unter **Planen** die erwartete Leistung und Dauer bei Ankunft prüfen. Ladeziel und Schnelllader stehen unter **Einstellungen**. Die App schaltet die Heizung nicht ein. |
-| Bremsungen ansehen | In **Rekuperation** auf **Alle anzeigen** tippen. **Bremsstärke** vergleicht den geschätzten Anteil der Bremsenergie, der in den Akku zurückfloss. |
-| Live-Verbrauch ablesen | Im **Effizienz-Coach** zeigt der Bogen unter **Jetzt** den Momentanverbrauch. Bei Rekuperation wird der Wert negativ und der Bogen grün. Unter 5 km/h oder bei fehlendem Tempo erscheint die Akkuleistung in kW. |
+| Eine Ladung vergleichen | In **Charge Curve** unter **Ladungen** auf eine Zeile tippen. Unter **Kurve** mit **Neuere** und **Ältere** wechseln oder **Als Referenz** wählen. **Referenz lösen** schaltet zurück zum automatischen Vergleich. |
+| Den Ladestopp planen | In **Preconditioning** unter **Planen** die erwartete Leistung und Dauer bei Ankunft prüfen. Ladeziel und Schnelllader stehen unter **Einstellungen**. Die App schaltet die Heizung nicht ein. |
+| Bremsungen ansehen | In **Regeneration** auf **Alle anzeigen** tippen. **Bremsstärke** vergleicht den geschätzten Anteil der Bremsenergie, der in den Akku zurückfloss. |
+| Live-Verbrauch ablesen | In **Efficiency Coach** zeigt der Bogen unter **Jetzt** den Momentanverbrauch. Bei Rekuperation wird der Wert negativ und der Bogen grün. Unter 5 km/h oder bei fehlendem Tempo erscheint die Akkuleistung in kW. |
 | Verbrauch vergleichen | Neben dem Bogen den Schnitt über 2, 5 oder 10 km wählen. Aus diesem Schnitt schätzt der Coach die Reichweite. Nach Fahrtende zeigt **Jetzt** die letzte Fahrt und bis zu vier frühere Fahrten. |
 | Ältere Werte finden | In einer Liste nach oben wischen oder **Ältere** antippen. Der Zähler zeigt den sichtbaren Abschnitt. Auch die Diagnoseseite lässt sich durchblättern. |
 
@@ -59,15 +59,15 @@ Demodaten** die Option **Nie**. Ein Doppelstrich steht für einen fehlenden oder
 
 ## Stand und Messwerte
 
-Der bisherige Ladestand der Ladekurve wurde im i4 bestätigt. Die zweisprachigen Versionen und ihre Bedienung wurden mit dem Simulator geprüft.
-Die Installation dieser Versionen und der Test auf einer echten Headunit stehen noch aus. Die [Testliste](docs/STORE.md#in-car-checklist) beschreibt die Prüfungen im Auto.
+Die [bisherigen zweisprachigen Versionen](https://github.com/Freeway6/BMWeDriveApps/pull/4) wurden erfolgreich im i4 getestet.
+Die neuen Symbole und englischen App-Namen wurden im Simulator geprüft. Die [Testliste](docs/STORE.md#in-car-checklist) beschreibt die Prüfungen im Auto.
 
 Die Kennungen für das Batteriesteuergerät (SME, `0x07`) stammen unter anderem aus den
 [OBDb-Mitschnitten zum BMW i4](https://github.com/OBDb/BMW-i4).
 Für den Stromwert `E561` verwendet OBDb beim i4 und iX die letzten zwei Bytes (16 Bit, höchstens 327 A)
 und beim iX3 einen 32-Bit-Wert. Die Apps unterstützen beide Varianten.
 
-**Welchen Ladestand zeigt die Ladekurve?** Unter **Jetzt** berechnet die App den nutzbaren Anteil aus
+**Welchen Ladestand zeigt Charge Curve?** Unter **Jetzt** berechnet die App den nutzbaren Anteil aus
 gespeicherter Energie und nutzbarer Kapazität derselben Batterieantwort (`E5C7`). Bei 56,49 von 80,70 kWh
 ergibt das 70,0 %. Auch neue Ladekurven und die Zeit bis zum Ladeziel verwenden diesen Wert.
 Die Berechnung nähert die Anzeige im Kombiinstrument an. Der interne Prozentwert des Batteriemanagements
@@ -86,15 +86,15 @@ UDS-Antwort mit Rohbytes, Wert oder Fehler, dazu den Fahrzeugzustand und wann zu
 fehlt oder unplausibel ist, lassen sich DIDs und Skalierung pro App in `apps/<id>/app.json` unter `config.hv`
 anpassen (Vorlage und alle Kandidaten: `lib/ev_hv.js`, `DEFAULTS`).
 
-Die Vorkonditionierung verwendet für die Ankunftsprognose dieselbe Berechnung. Ein BMS-Ersatzwert ist in der Kopfzeile gekennzeichnet.
+Preconditioning verwendet für die Ankunftsprognose dieselbe Berechnung. Ein BMS-Ersatzwert ist in der Kopfzeile gekennzeichnet.
 Bei sichtbarer App wird der Ladestand ungefähr alle 30 Sekunden gelesen. Nach 45 Sekunden ohne gültigen Wert entfällt die Ankunftsprognose.
 **Aktualisieren** fordert eine neue Messung an.
 
 ## Fahrzeugdaten und Datenschutz
 
 - Die Apps lesen Fahrzeugsignale und Diagnosedaten über UDS `0x22 ReadDataByIdentifier`. Sie steuern weder die Heizung noch den Ladevorgang.
-- Die Messwerte, Einstellungen, Verläufe und Protokolle bleiben auf der Headunit. *Ladekurve* legt ihr gelerntes Ladeprofil zusätzlich unter `/tmp/i4ev-charge-grid.json` ab. *Vorkonditionierung* liest es dort.
-- Alle vier Store-Apps kommen ohne Internetzugang, Benutzerkonto oder Smartphone aus. Die Ladekurve ab Version 0.6.0 bietet keine Kopplung mit dem iPhone oder der Apple Watch mehr an. Der Live-Verbrauch des Effizienz-Coachs bleibt direkt im Auto sichtbar.
+- Die Messwerte, Einstellungen, Verläufe und Protokolle bleiben auf der Headunit. *Charge Curve* legt das gelernte Ladeprofil zusätzlich unter `/tmp/i4ev-charge-grid.json` ab. *Preconditioning* liest es dort.
+- Alle vier Store-Apps kommen ohne Internetzugang, Benutzerkonto oder Smartphone aus. Charge Curve bietet seit Version 0.6.0 keine Kopplung mit dem iPhone oder der Apple Watch mehr an. Der Live-Verbrauch in Efficiency Coach bleibt direkt im Auto sichtbar.
 - Das **QR-Protokoll** dient dem freiwilligen manuellen Export lokaler Diagnoselogs. Vor dem Teilen die Inhalte prüfen. Der MGU Store hat eigene Einstellungen für Downloads und Nutzungsberichte.
 
 ## Wie die Apps lesen
@@ -111,7 +111,7 @@ Bei sichtbarer App wird der Ladestand ungefähr alle 30 Sekunden gelesen. Nach 4
 | Ladeeinheit `0x14` | DC-Stecker | `DEF7` |
 
 - **Fahrzeugsignale** über SOME/IP umfassen Tempo, Außentemperatur, Fahrzeugzustand, Fahrmodus, Klima, Batterietemperatur und optional die Displaysprache.
-- **Live-Verbrauch im Effizienz-Coach** ergibt sich aus der Akkuleistung in kW mal 100 geteilt durch das Tempo in km/h.
+- **Live-Verbrauch in Efficiency Coach** ergibt sich aus der Akkuleistung in kW mal 100 geteilt durch das Tempo in km/h.
   Auf **Jetzt** fragt der Coach den Akkustrom etwa jede Sekunde ab und verwendet die Spannung für rund drei Sekunden.
   Fehlen aktuelle Messwerte für die Leistung, erscheint „Keine Messung“. Ohne aktuelle Restenergie entfällt die
   Reichweitenschätzung. Bei der Einheit mi/kWh zeigt der Coach bei null oder negativer Leistung den Wert in kW.
@@ -119,12 +119,12 @@ Bei sichtbarer App wird der Ladestand ungefähr alle 30 Sekunden gelesen. Nach 4
   Energie im eingestellten Intervall von 5, 10 oder 20 Sekunden.
 - Die Apps lernen die **Stromrichtung** selbst. Laden im Stand mit mehr als 12 kW heißt „in den Akku“. Erzwingen lässt sie sich mit der Einstellung *Stromrichtung des Akkus*.
 - Für die **Busruhe** pausieren die Hintergrundabfragen nach dem Abstellen und Verlassen des Fahrzeugs (Fahrzeugzustand ≤ 3).
-  Die Ladekurve liest während einer laufenden Ladung, bei sichtbarer App und in den ersten zehn Minuten nach dem Verlassen weiter.
+  Charge Curve liest während einer laufenden Ladung, bei sichtbarer App und in den ersten zehn Minuten nach dem Verlassen weiter.
 - Die Apps starten mit dem Auto (`autostart`) und zeichnen auf, solange die Headunit an ist. Eine Ladung, die die Headunit verschläft, wird beim nächsten Start mit dem dann gültigen Ladestand abgeschlossen und als „unvollständig“ markiert.
 
-Die Vorkonditionierung und die Ladekurve rechnen mit einer typischen Ladekurve für den 83,9-kWh-Akku des i4.
+Preconditioning und Charge Curve rechnen mit einer typischen Ladekurve für den 83,9-kWh-Akku des i4.
 Bei warmem Akku erreicht das Modell bis zu 205 kW und schätzt für 10 bis 80 % etwa 31 Minuten.
-Die Temperaturabhängigkeit ist eine Schätzung. Die Ladekurve verfeinert sie mit eigenen Messungen des Fahrzeugs.
+Die Temperaturabhängigkeit ist eine Schätzung. Charge Curve verfeinert sie mit eigenen Messungen des Fahrzeugs.
 
 ## Bildschirme (Vorschau mit Demo-Daten)
 
@@ -133,31 +133,31 @@ hier verkleinert). Im Auto bestimmt der Renderer die tatsächliche Fläche. Auf 
 enthält die Ladungsliste zusätzlich die Zelltemperaturen. Auf iDrive 7 (1920 × 720) passt sich die
 Aufteilung an den verfügbaren Platz an. Ohne Renderer zeichnen die Apps eine 1600 × 520 Pixel große PNG.
 
-**Ladekurve**
+**Charge Curve**
 
-![Ladekurve – laufende Ladung mit Kurve, Referenz und erwarteter Kurve](docs/screenshots/charge-now.png)
-![Ladekurve – eine Ladung im Detail, Leistung und Zelltemperatur über Ladestand](docs/screenshots/charge-curve.png)
-![Ladekurve – Liste der Ladungen mit Dauer, Energie, Leistung, Zeit und Kosten](docs/screenshots/charge-log.png)
+![Charge Curve – laufende Ladung mit Kurve, Referenz und erwarteter Kurve](docs/screenshots/charge-now.png)
+![Charge Curve – eine Ladung im Detail, Leistung und Zelltemperatur über Ladestand](docs/screenshots/charge-curve.png)
+![Charge Curve – Liste der Ladungen mit Dauer, Energie, Leistung, Zeit und Kosten](docs/screenshots/charge-log.png)
 
-**Vorkonditionierung**
+**Preconditioning**
 
-![Vorkonditionierung – Zelltemperatur, Aufwärmrate, DC-Leistung jetzt und warm](docs/screenshots/precond-now.png)
-![Vorkonditionierung – erwartete Ladekurve und Ankunft in 10, 20, 30 Minuten](docs/screenshots/precond-plan.png)
-![Vorkonditionierung – Zell- und Außentemperatur der letzten 6 Stunden](docs/screenshots/precond-history.png)
+![Preconditioning – Zelltemperatur, Aufwärmrate, DC-Leistung jetzt und warm](docs/screenshots/precond-now.png)
+![Preconditioning – erwartete Ladekurve und Ankunft in 10, 20, 30 Minuten](docs/screenshots/precond-plan.png)
+![Preconditioning – Zell- und Außentemperatur der letzten 6 Stunden](docs/screenshots/precond-history.png)
 
-**Rekuperation**
+**Regeneration**
 
-![Rekuperation – diese Fahrt, Leistung, zurückgewonnen, Anteil, Reichweite](docs/screenshots/regen-now.png)
-![Liste der Bremsungen mit Tempo, Dauer und zurückgewonnener Energie](docs/screenshots/regen-events.png)
-![Rekuperation – Rückgewinnung nach Bremsstärke, jede Bremsung als Punkt](docs/screenshots/regen-braking.png)
-![Rekuperation – Liste der Fahrten](docs/screenshots/regen-drives.png)
+![Regeneration – diese Fahrt, Leistung, zurückgewonnen, Anteil, Reichweite](docs/screenshots/regen-now.png)
+![Regeneration – Liste der Bremsungen mit Tempo, Dauer und zurückgewonnener Energie](docs/screenshots/regen-events.png)
+![Regeneration – Rückgewinnung nach Bremsstärke, jede Bremsung als Punkt](docs/screenshots/regen-braking.png)
+![Regeneration – Liste der Fahrten](docs/screenshots/regen-drives.png)
 
-**Effizienz-Coach**
+**Efficiency Coach**
 
-![Live-Verbrauch und Durchschnitt der letzten 5 km im Effizienz-Coach](docs/screenshots/coach-now.png)
-![Effizienz-Coach – Verbrauch nach Tempo](docs/screenshots/coach-speed.png)
-![Effizienz-Coach – Verbrauch nach Außentemperatur, Fahrmodus und Klima](docs/screenshots/coach-conditions.png)
-![Effizienz-Coach – Liste der Fahrten gegen den üblichen Verbrauch](docs/screenshots/coach-drives.png)
+![Live-Verbrauch und Durchschnitt der letzten 5 km in Efficiency Coach](docs/screenshots/coach-now.png)
+![Efficiency Coach – Verbrauch nach Tempo](docs/screenshots/coach-speed.png)
+![Efficiency Coach – Verbrauch nach Außentemperatur, Fahrmodus und Klima](docs/screenshots/coach-conditions.png)
+![Efficiency Coach – Liste der Fahrten gegen den üblichen Verbrauch](docs/screenshots/coach-drives.png)
 
 ## Entwicklung
 
@@ -184,6 +184,7 @@ LANGUAGE_UI=en DEMO=off tools/preview.sh
 | `lib/` | Batterie und Fahrzeugsignale, Lademodell, Fahrten, Verbrauch, Prognosen und Anzeige |
 | `kit/` | [MGU App Kit mit lokalen Änderungen](kit/README.md) |
 | `i18n/` | Deutsche Übersetzungen für englische Ausgangstexte und Schriftatlanten für Umlaute und ß. `tools/bake_german.py` erzeugt die Atlanten. |
+| `tools/make_icons.js` | `node tools/make_icons.js` erzeugt mit dem mitgelieferten Kit alle vier Symbole als PNG mit 140 × 140 Pixeln. |
 | `tools/build.py` | Baut beide Sprachen in ein Paket und übernimmt nur die ausgewählten Module. `python3 tools/build.py --preview-only` erzeugt die Vorschau ohne SDK. |
 | `mgu-repo.json` | Beschreibung der vier Apps und ihrer Build-Dateien für den Store |
 | `ios/` und `relay/` | Separate Entwicklungsprojekte für die frühere Kopplung, außerhalb der Store-Pakete |

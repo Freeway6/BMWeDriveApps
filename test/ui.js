@@ -106,6 +106,7 @@ async function start(name) {
     await new Promise((resolve) => setImmediate(resolve));
     const render = async () => {
         await hu.loopFn();
+        assert.strictEqual(translate(hu.spec.screens[0].title), hu.spec.title, 'keep the app name in English');
         assert.deepStrictEqual(errors, []);
         assert(!words.some((w) => /NaN|undefined|Infinity/.test(w)), words.join(' '));
     };
@@ -196,7 +197,7 @@ async function start(name) {
         assert.strictEqual(display.tabInfo.badges[0].text, 'BMS charge level');
         v.socSource = 'energy';
     }
-    if (name === 'regen') assert(has('Regeneration') && has('100 to 40') && has('Recent braking events'));
+    if (name === 'regen') assert(has('Energy recovery') && has('100 to 40') && has('Recent braking events'));
     if (name === 'coach') assert(has('Live consumption') && has('20.0') && has('Last 5 km'));
     for (const item of settings.item('theme').options) {
         settings.set('theme', item[0]);

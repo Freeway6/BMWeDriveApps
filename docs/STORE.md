@@ -1,6 +1,6 @@
 # Publishing the i4 apps in the MGU Store
 
-Checked on 22 December 2026 against [mgu-store at 5b367ff](https://github.com/robertnisipeanu/mgu-store/tree/5b367ff8b33caca82a00715eb9af537aa19e228d).
+Checked on 24 December 2026 against [mgu-store at 5b367ff](https://github.com/robertnisipeanu/mgu-store/tree/5b367ff8b33caca82a00715eb9af537aa19e228d).
 This guide covers the independent community MGU Store for iDrive 7 and 8. BMW ConnectedDrive distribution is outside its scope.
 
 ## Distribution
@@ -20,14 +20,15 @@ No acceptance or default listing is implied by a successful build. English is su
 The Store supports release assets, a catalog and a [repository tree](https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md#3-repo-tree).
 This repository uses the third layout. A release upload, separate `catalog.json`, signing key or second app ID per language is unnecessary for this channel.
 
-| App ID | English / German | Version |
+| App ID | Name in all languages | Version |
 | --- | --- | --- |
-| [`i4ev_charge`](../apps/i4ev_charge/app.json) | Charge Curve / Ladekurve | 0.6.0 |
-| [`i4ev_coach`](../apps/i4ev_coach/app.json) | Efficiency Coach / Effizienz-Coach | 0.5.0 |
-| [`i4ev_precond`](../apps/i4ev_precond/app.json) | Preconditioning / Vorkonditionierung | 0.5.0 |
-| [`i4ev_regen`](../apps/i4ev_regen/app.json) | Regeneration / Rekuperation | 0.5.0 |
+| [`i4ev_charge`](../apps/i4ev_charge/app.json) | Charge Curve | 0.6.1 |
+| [`i4ev_coach`](../apps/i4ev_coach/app.json) | Efficiency Coach | 0.5.1 |
+| [`i4ev_precond`](../apps/i4ev_precond/app.json) | Preconditioning | 0.5.1 |
+| [`i4ev_regen`](../apps/i4ev_regen/app.json) | Regeneration | 0.5.1 |
 
-- [`mgu-repo.json`](../mgu-repo.json) uses schema 1 and discovers `apps/*/app.json`. Each app has a stable prefixed ID, a three-part version, an English title and description, a German `texts.de` entry and a 140 × 140 PNG under 128 KiB. All four can be removed. Each declares `ID7` and `ID8`.
+- [`mgu-repo.json`](../mgu-repo.json) uses schema 1 and discovers `apps/*/app.json`. Each app has a stable prefixed ID, a three-part version and descriptions in English and German. Keep the English name identical in `title`, `texts.de.title` and the main screen. Use separate translation keys for measurements such as energy recovery.
+- [`tools/make_icons.js`](../tools/make_icons.js) generates the 140 × 140 PNGs under 128 KiB. Each package includes the same icon that the source lists. The [Store shows the installed icon](https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md#3-repo-tree) until the app is updated or removed. All four apps are removable and declare `ID7` and `ID8`.
 - [`tools/build.py`](../tools/build.py) stages only the selected app and shared dependencies. The Store substitutes the ID in the arguments and `dist/{id}@{version}.tgz`. A collision with an app from another source can therefore use a suffix such as `2`.
 - The [build environment](https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md#build-scripts) uses Python 3.12 and Node 8.16.2, an unprivileged user, a 200 MB limit and a ten-minute timeout. These builds request no network access. The updater derives `mgu-python >= 1.0.2` and `mgu-deploy >= 0.3.2` from the Python and SDK settings.
 - The head unit supplies the local `oap-sdk` from a stock app. Keep donor files, `dist/` and locally built packages out of source control and public releases. See the [rules for all layouts](https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md#rules-for-every-layout).
@@ -57,13 +58,14 @@ Run the [local checks](../README.md#development) on a clean checkout. [`test/sto
 Its temporary SDK stand-in contains no proprietary code. The resulting packages are discarded and cannot run in a vehicle.
 
 For this release, the [updater 0.8.96](https://github.com/robertnisipeanu/mgu-store/tree/5b367ff8b33caca82a00715eb9af537aa19e228d/native/mgu-updater/go) was also exercised locally on a clean export. Its source reader discovered four apps with bilingual metadata and icons. Its package reader recognised the titles, both HMIs and all eight original or alternate IDs after test builds.
-The simulator covered the full-screen renderer at 2880 × 960 and 1920 × 720, the software renderer, demo and missing-data states, language changes and saved preferences. These checks do not certify a particular vehicle or firmware.
+The [Store renderer](https://github.com/robertnisipeanu/mgu-store/tree/5b367ff8b33caca82a00715eb9af537aa19e228d/apps/robertn_store) was tested offline with the four manifests and PNGs. The grid displayed all four names in full in English and German on iDrive 7 and 8 layouts, including the update and installed badges.
+The app simulator covered the full-screen renderer at 2880 × 960 and 1920 × 720, the software renderer, demo and missing-data states, language changes and saved preferences. An i4 owner reported successful tests of [the preceding bilingual release](https://github.com/Freeway6/BMWeDriveApps/pull/4). The new icons and titles still need an in-car check.
 
 ## In-car checklist
 
 Record the branch, commit, app versions, iDrive generation, firmware and Store version. Work with the vehicle parked and on stable power. Let a passenger observe moving measurements or review recorded trips after parking.
 
-- [ ] Add the source and verify four tiles, expected versions, matching icons, descriptions and supported HMI. Install, restart iDrive 8 and reopen each app.
+- [ ] Add the source and verify four tiles, expected versions, descriptions and supported HMI. Install or update, restart iDrive 8 and reopen each app. Compare the icons with the [app list](../README.md) and check that all four names stay in English on a German display.
 - [ ] Upgrade an older installation. Check history, units, charge prices, reference sessions and theme. Check startup without a previous settings file on a test unit.
 - [ ] Verify **Automatic (iDrive)** on German and English displays. Change language in an app, restart it and check persistence. Switch back to automatic. Check native screens and the controller as well as touch.
 - [ ] In Charge Curve, compare **Now** with the instrument cluster and **Diagnostics**. Check AC, DC, the target forecast, interrupted charging and standby. Confirm there is no companion tab or pairing setting.

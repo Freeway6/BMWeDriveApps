@@ -4,11 +4,11 @@
   "description": "Check battery temperature and estimate DC charging power and time to target on arrival. This monitor cannot switch on battery heating.",
   "texts": {
     "de": {
-      "title": "Vorkonditionierung",
+      "title": "Preconditioning",
       "description": "Akkutemperatur prüfen und DC-Ladeleistung und Ladezeit bei Ankunft schätzen. Die App zeigt Werte an und kann die Akkuheizung nicht einschalten."
     }
   },
-  "version": "0.5.0",
+  "version": "0.5.1",
   "autostart": true,
   "vendor": "custom",
   "author": "Freeway6",

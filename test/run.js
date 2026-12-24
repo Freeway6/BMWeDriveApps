@@ -23,7 +23,7 @@ function copyDir(a, b) {
 copyDir(path.join(ROOT, 'lib'), STAGE);
 copyDir(path.join(ROOT, 'kit', 'runtime'), path.join(STAGE, 'kit'));
 fs.writeFileSync(path.join(STAGE, 'kit', 'locale.json'), JSON.stringify({
-    language: 'de', strings: require('../i18n/de.json'), resources: { en: { title: 'Charge Curve' }, de: { title: 'Ladekurve' } },
+    language: 'de', strings: require('../i18n/de.json'), resources: { en: { title: 'Settings' }, de: { title: 'Einstellungen' } },
 }));
 const L = (m) => require(path.join(STAGE, m));
 
@@ -257,7 +257,7 @@ test('language: a delayed iDrive signal, fallback context, manual override and n
     assert.strictEqual(getLanguage(), 'de');
     assert.strictEqual(calls.length, 2, 'no duplicate subscriptions');
     await new Promise((resolve) => setImmediate(resolve));
-    assert.deepStrictEqual(titles, ['Charge Curve', 'Ladekurve', 'Charge Curve', 'Ladekurve', 'Charge Curve', 'Ladekurve']);
+    assert.deepStrictEqual(titles, ['Settings', 'Einstellungen', 'Settings', 'Einstellungen', 'Settings', 'Einstellungen']);
     assert.strictEqual(rows, titles.length);
     assert.deepStrictEqual(warnings, []);
 });

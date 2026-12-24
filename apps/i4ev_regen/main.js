@@ -202,7 +202,7 @@ function startUi(ctx, eng) {
         const r = U.panel(cv, t, pc[0], o ? tr('This trip') : s ? tr('Last trip') : tr('Energy balance'));
         if (s) U.heading(cv, t, r, (s.mode ? (MODE_LABEL[s.mode] ? tr(MODE_LABEL[s.mode]) : s.mode) + '  ·  ' : '') + tr('{0}', C.when(s.t0)));
         const kw = isNum(v.kw) && Math.abs(v.kw) < 0.05 ? 0 : v.kw;
-        const label = regen ? tr('Regeneration') : kw < 0 ? tr('Power in') : kw > 0 ? tr('Power out') : tr('Battery power');
+        const label = regen ? tr('Energy recovery') : kw < 0 ? tr('Power in') : kw > 0 ? tr('Power out') : tr('Battery power');
         const side = U.dial(cv, t, r, { min: -200, max: 200, value: kw, text: F(kw, Math.abs(kw) < 10 ? 1 : 0), unit: 'kW',
             label, origin: 0, mark: 0, color: kw < 0 ? U.GO : t.link, detail: tr('Now  ·  {0}', U.num(D(v.speed), 0, speedUnit())) });
         const x = side.x, w = side.w, y = r.y;
