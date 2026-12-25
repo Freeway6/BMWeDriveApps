@@ -319,7 +319,7 @@ function startUi(ctx, eng) {
         if (!isNum(v.kw)) detail = tr('No reading');
         else if (!isNum(v.speed)) detail = tr('Speed unavailable');
         else if (v.speed < 0.5) detail = tr('Stationary');
-        else if (v.speed >= MIN_V && v.kw < 0) detail = tr('Regeneration');
+        else if (v.speed >= MIN_V && v.kw < 0) detail = tr('Energy recovery');
         const scale = power ? 20 : miles ? 8 : 50;
         return U.dial(cv, t, p, {
             min: miles ? 0 : -scale, max: scale, origin: 0, mark: 0,

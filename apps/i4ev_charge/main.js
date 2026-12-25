@@ -268,7 +268,7 @@ function startUi(ctx, eng) {
         pg.command('BTN_PIN', tr('Sessions'), showLog);
 
         const s = o ? Object.assign({}, o, { kind }) : last;
-        const q = U.panel(cv, t, pc[1], o ? tr('Charging progress') : s ? tr('Last session') : tr('Charge Curve'));
+        const q = U.panel(cv, t, pc[1], o ? tr('Charging progress') : s ? tr('Last session') : tr('Charging curve'));
         if (!s) {
             U.note(cv, t, q.x, q.y + 48, q.w, q.h - 48, !v.link
                 ? tr('No battery data yet\nCheck Diagnostics in Settings for missing readings.')

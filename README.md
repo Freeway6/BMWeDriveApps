@@ -5,12 +5,12 @@
 Four independent apps for the BMW i4 (G26) and the community [MGU Store](https://github.com/robertnisipeanu/mgu-store).
 The packages include English and German for iDrive 8 and iDrive 7. Other vehicles and firmware may expose different battery signals.
 
-| App | What you can do | Version |
-| --- | --- | --- |
-| [Charge Curve](#charge-curve) | Watch charging power, compare AC and DC sessions and estimate time to target and cost in euros. | 0.6.0 |
-| [Efficiency Coach](#efficiency-coach) | Check live consumption, rolling averages and range. Compare trips by speed, outside temperature, drive mode and climate control. | 0.5.0 |
-| [Preconditioning](#preconditioning) | See how battery temperature affects DC charging now and on arrival. The app cannot start heating. | 0.5.0 |
-| [Regeneration](#regeneration) | Review energy recovered per trip and braking event, braking intensity and estimated range gained. | 0.5.0 |
+| Icon | App | What you can do | Version |
+| :---: | --- | --- | --- |
+| <img src="apps/i4ev_charge/icon.png" width="56" alt=""> | [Charge Curve](#charge-curve) | Watch charging power, compare AC and DC sessions and estimate time to target and cost in euros. | 0.6.1 |
+| <img src="apps/i4ev_coach/icon.png" width="56" alt=""> | [Efficiency Coach](#efficiency-coach) | Check live consumption, rolling averages and range. Compare trips by speed, outside temperature, drive mode and climate control. | 0.5.1 |
+| <img src="apps/i4ev_precond/icon.png" width="56" alt=""> | [Preconditioning](#preconditioning) | See how battery temperature affects DC charging now and on arrival. The app cannot start heating. | 0.5.1 |
+| <img src="apps/i4ev_regen/icon.png" width="56" alt=""> | [Regeneration](#regeneration) | Review energy recovered per trip and braking event, braking intensity and estimated range gained. | 0.5.1 |
 
 > This is an independent community project, unaffiliated with BMW. Use the controls while parked or as a passenger.
 > The apps read vehicle data. All estimates are advisory. Follow the vehicle's instruments and instructions.
@@ -23,7 +23,8 @@ The packages include English and German for iDrive 8 and iDrive 7. Other vehicle
 4. On iDrive 8, finish pending installs with **Settings → Restart head unit** while parked. Updates appear under **Installed**.
 
 The repository works as an added source. Inclusion among the Store's default sources is a separate maintainer decision.
-The bilingual versions have been checked offline. Their first in-car installation and drive test are still pending.
+The [previous bilingual versions](https://github.com/Freeway6/BMWeDriveApps/pull/4) passed an owner's i4 tests.
+The new icons and titles have been checked in simulation. On an existing installation, the Store can show the old icon until you update the app.
 
 ## Choose a language
 
@@ -31,7 +32,7 @@ Go to **Settings → Language / Sprache** in any app. In German, use **Einstellu
 
 - **Automatic (iDrive)** follows the display language. German selects German. Other languages and a missing language signal fall back to English.
 - **English** and **Deutsch** apply immediately and remain saved for that app. Switching languages keeps recordings, units, theme and other settings.
-- The Store listing and the car's app launcher use their own language selection. An in-app override applies within the app.
+- App names stay in English in the Store, the iDrive app list and the app header. Store descriptions follow the Store language.
 
 Set distance, temperature and colours in **Display and units**. **DEMO DATA** marks simulated readings.
 Choose **Diagnostics and demo → Demo data → Never** to show vehicle data only. Two dashes indicate an unavailable value.
@@ -92,6 +93,7 @@ The monitor uses the same usable percentage and marked BMS fallback as Charge Cu
 
 Use Python 3.12 and a current Node.js locally. App code also runs on the head unit's Node 8.16.
 The preview and packaging checks use no BMW software.
+Run `node tools/make_icons.js` to regenerate the four 140 × 140 PNGs using the bundled kit.
 
 ```sh
 python3 test/store.py

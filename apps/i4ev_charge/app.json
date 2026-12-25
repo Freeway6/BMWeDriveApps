@@ -4,11 +4,11 @@
   "description": "Record AC and DC sessions, compare charging curves and track cell temperature, energy, estimated cost and time to target.",
   "texts": {
     "de": {
-      "title": "Ladekurve",
+      "title": "Charge Curve",
       "description": "AC- und DC-Ladungen aufzeichnen, Ladekurven vergleichen und Zelltemperatur, Energie, geschätzte Kosten und Restzeit im Blick behalten."
     }
   },
-  "version": "0.6.0",
+  "version": "0.6.1",
   "autostart": true,
   "vendor": "custom",
   "author": "Freeway6",

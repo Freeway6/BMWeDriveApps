@@ -22,6 +22,10 @@ APPS = REPO['apps']
 BUILD = APPS['build']
 GERMAN = json.loads((ROOT / 'i18n/de.json').read_text(encoding='utf-8'))
 HMI = ['ID7', 'ID8']
+TITLES = {
+    'i4ev_charge': 'Charge Curve', 'i4ev_coach': 'Efficiency Coach',
+    'i4ev_precond': 'Preconditioning', 'i4ev_regen': 'Regeneration',
+}
 FORBIDDEN = re.compile(rb'ev_(?:live|roots)|i4laden://|workers\.dev|LiveLink|iPhone|Apple Watch|mguInternet|liveEvery', re.I)
 
 
@@ -58,20 +62,23 @@ def inputs(work, folder, alternate):
 class Store(unittest.TestCase):
     def test_listing(self):
         self.assertEqual(REPO['schema'], 1)
-        self.assertEqual(len(folders()), 4)
+        self.assertEqual({folder.name for folder in folders()}, set(TITLES))
         self.assertTrue(APPS['uninstallable'])
         self.assertFalse(BUILD.get('network'))
         self.assertNotIn(BUILD['sdk'], BUILD['shared'])
         for path in BUILD['shared']:
             self.assertNotIn(path, ('ios', 'lib', 'relay', 'tools'))
             self.assertNotRegex(path.encode(), FORBIDDEN)
+        icons = set()
         for folder in folders():
             spec = json.loads((folder / APPS['manifest']).read_text(encoding='utf-8'))
             self.assertEqual(folder.name, spec['id'])
             self.assertRegex(spec['id'], r'^i4ev_[a-z0-9_]+$')
             self.assertRegex(spec['version'], r'^\d+\.\d+\.\d+$')
             self.assertEqual(spec['mguHmi'], HMI)
-            self.assertEqual(spec['texts']['de']['title'], GERMAN[spec['title']])
+            self.assertEqual(spec['title'], TITLES[folder.name])
+            self.assertEqual(spec['texts']['de']['title'], spec['title'])
+            self.assertNotEqual(spec['texts']['de']['description'], spec['description'])
             self.assertTrue(spec['description'] and spec['texts']['de']['description'])
             self.assertFalse(spec.get('assets') or spec.get('internet'))
             self.assertNotIn('live', spec['config'])
@@ -80,9 +87,11 @@ class Store(unittest.TestCase):
                 if item.get('group'):
                     self.assertIn(item['group'], GERMAN)
             icon = (folder / APPS['icon']).read_bytes()
+            icons.add(icon)
             self.assertLessEqual(len(icon), 128 * 1024)
             self.assertEqual(icon[:8], b'\x89PNG\r\n\x1a\n')
             self.assertEqual(struct.unpack('>II', icon[16:24]), (140, 140))
+        self.assertEqual(len(icons), len(TITLES), 'each app must have a distinct launcher icon')
 
     def test_translations(self):
         for en, de in GERMAN.items():
@@ -110,9 +119,9 @@ class Store(unittest.TestCase):
                     subprocess.run([sys.executable, BUILD['python'], *args], cwd=work, check=True, timeout=60, env=env)
                     self.assertEqual(out.name, '{id}@{version}.tgz'.format(**spec))
                     with tarfile.open(out, 'r:gz') as archive:
-                        self.assert_package(archive, spec)
+                        self.assert_package(archive, spec, (folder / APPS['icon']).read_bytes())
 
-    def assert_package(self, archive, spec):
+    def assert_package(self, archive, spec, icon):
         def read(name):
             return json.load(archive.extractfile('package/' + name))
 
@@ -140,23 +149,37 @@ class Store(unittest.TestCase):
         rhmi = read('rhmiData/application.json')['application']
         self.assertEqual(rhmi['name'], spec['id'])
         self.assertEqual([x['hmi'][0] for x in rhmi['uiDescriptions']], HMI)
-        title = rhmi['entryPoints'][0]['textId']
+        entry = rhmi['entryPoints'][0]
+        common = 'rhmiData/variantGroups/Common/'
+        packaged_icon = archive.extractfile('package/' + common + 'images/' + entry['icon'])
+        self.assertEqual(packaged_icon.read(), icon)
+        title = entry['textId']
+        main_title = 'SID_' + spec['id'].upper() + '_MAIN_TITLE'
+        self.assertEqual(app['title'], spec['title'])
+        self.assertEqual(app['screens'][0]['title'], spec['title'])
         loc = read('javascript/kit/locale.json')
         self.assertEqual(loc['strings'], GERMAN)
         self.assertEqual(loc['language'], 'en')
-        for tag in ('de_DE', 'en_GB', 'en_US', 'fr_FR'):
-            lang = 'de' if tag == 'de_DE' else 'en'
-            strings = read('rhmiData/variantGroups/Common/texts/' + tag + '.json')
+        required = {title, main_title}
+        for ui_entry in rhmi['uiDescriptions']:
+            ui = read('rhmiData/' + ui_entry['uiDescriptionFilePath'].removeprefix('./'))
+            ids = re.findall(r'"value": "(SID_[A-Z0-9_]+)"', json.dumps(ui))
+            self.assertIn(main_title, ids)
+            required.update(ids)
+        texts = 'package/' + common + 'texts/'
+        tags = [Path(p).stem for p in archive.getnames() if p.startswith(texts) and p.endswith('.json')]
+        self.assertTrue({'de_DE', 'en_GB', 'en_US', 'fr_FR'}.issubset(tags))
+        for tag in tags:
+            lang = 'de' if tag.startswith('de_') else 'en'
+            strings = read(common + 'texts/' + tag + '.json')
             self.assertLessEqual(len(strings), 1024)
-            self.assertEqual(strings[title], spec['texts']['de']['title'] if lang == 'de' else spec['title'])
+            self.assertFalse(required.difference(strings), tag)
+            for sid in (title, main_title):
+                self.assertEqual(strings[sid], spec['title'], tag)
+                self.assertNotIn(sid, loc['resources'][lang], 'switching languages must not rename an app')
             self.assertIn(GERMAN['Settings'] if lang == 'de' else 'Settings', strings.values())
             for sid, value in loc['resources'][lang].items():
                 self.assertEqual(strings[sid], value)
-            for entry in rhmi['uiDescriptions']:
-                ui = read('rhmiData/' + entry['uiDescriptionFilePath'].removeprefix('./'))
-                ids = re.findall(r'"value": "(SID_[A-Z0-9_]+)"', json.dumps(ui))
-                self.assertTrue(ids)
-                self.assertFalse(set(ids).difference(strings))
 
 
 if __name__ == '__main__':
