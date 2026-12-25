@@ -2,15 +2,15 @@
 
 [English](README.md) · [Veröffentlichung und Fahrzeugtest](docs/STORE.md) · [Problem melden](https://github.com/Freeway6/BMWeDriveApps/issues)
 
-Vier unabhängige Apps für den **BMW i4 (G26)** mit iDrive 8 und den [MGU Store](https://github.com/robertnisipeanu/mgu-store).
-Die Pakete enthalten auch eine Oberfläche für iDrive 7. Welche Signale zur Verfügung stehen, hängt von Modell und Softwarestand ab.
+Vier unabhängige Apps für den **BMW i4 (G26) mit iDrive 8** und den [MGU Store](https://github.com/robertnisipeanu/mgu-store).
+Alle vier Apps gibt es auf Deutsch und Englisch. Der Store prüft, ob iDrive 8 vorhanden ist. Die verfügbaren Batteriesignale hängen vom Fahrzeug und seinem Softwarestand ab.
 
 | Symbol | App | Was sie zeigt | Version |
 | :---: | --- | --- | --- |
-| <img src="apps/i4ev_charge/icon.png" width="56" alt=""> | **Charge Curve** | Zeichnet AC- und DC-Ladungen auf. Vergleicht Ladekurven und zeigt Ladestand, Leistung, Zelltemperatur, Energie, geschätzte Kosten und Zeit pro 10 % an. | 0.6.1 |
-| <img src="apps/i4ev_coach/icon.png" width="56" alt=""> | **Efficiency Coach** | Zeigt Live-Verbrauch, Durchschnitt und geschätzte Reichweite. Vergleicht Fahrten nach Tempo, Außentemperatur, Fahrmodus und Klima. | 0.5.1 |
-| <img src="apps/i4ev_precond/icon.png" width="56" alt=""> | **Preconditioning** | Zeigt Zelltemperatur und Aufwärmrate. Schätzt DC-Ladeleistung und Zeit bis 80 % für den aktuellen Zeitpunkt und bei Ankunft in 10, 20 oder 30 Minuten. | 0.5.1 |
-| <img src="apps/i4ev_regen/icon.png" width="56" alt=""> | **Regeneration** | Zeigt zurückgewonnene Energie, ihren Anteil am Verbrauch und den Reichweitengewinn. Vergleicht die Rekuperation nach Bremsstärke. | 0.5.1 |
+| <img src="apps/i4ev_charge/icon.png" width="56" alt=""> | **Charge Curve** | Zeichnet AC- und DC-Ladungen auf. Vergleicht Ladekurven und zeigt Ladestand, Leistung, Zelltemperatur, Energie, geschätzte Kosten und Zeit pro 10 % an. | 0.6.2 |
+| <img src="apps/i4ev_coach/icon.png" width="56" alt=""> | **Efficiency Coach** | Zeigt Live-Verbrauch, Durchschnitt und geschätzte Reichweite. Vergleicht Fahrten nach Tempo, Außentemperatur, Fahrmodus und Klima. | 0.5.2 |
+| <img src="apps/i4ev_precond/icon.png" width="56" alt=""> | **Preconditioning** | Zeigt Zelltemperatur und Aufwärmrate. Schätzt DC-Ladeleistung und Zeit bis 80 % für den aktuellen Zeitpunkt und bei Ankunft in 10, 20 oder 30 Minuten. | 0.5.2 |
+| <img src="apps/i4ev_regen/icon.png" width="56" alt=""> | **Regeneration** | Zeigt zurückgewonnene Energie, ihren Anteil am Verbrauch und den Reichweitengewinn. Vergleicht die Rekuperation nach Bremsstärke. | 0.5.2 |
 
 > Unabhängiges Projekt ohne Verbindung zu BMW. Bitte die Apps nur im Stand oder als Beifahrer bedienen.
 > Die Apps lesen Fahrzeugwerte. Schätzungen dienen der Orientierung. Maßgeblich sind die Anzeigen und Hinweise des Fahrzeugs.
@@ -20,7 +20,7 @@ Die Pakete enthalten auch eine Oberfläche für iDrive 7. Welche Signale zur Ver
 1. Im geparkten Auto mit stabiler Stromversorgung den bereits installierten [MGU Store](https://github.com/robertnisipeanu/mgu-store#requirements) öffnen.
 2. Unter **Sources → Add source** die Quelle `Freeway6/BMWeDriveApps` eingeben. Unter **Branch** den Zweig `main` wählen. Für einen laufenden Test den zugehörigen Zweig über **Find branch** auswählen.
 3. Die Versionen mit der Tabelle oben vergleichen. Die gewünschten Apps einzeln auswählen und **Install** antippen. Der Store baut die Apps im Fahrzeug mit dem SDK einer bereits vorhandenen Original-App.
-4. Bei iDrive 8 die Installation im Stand über **Settings → Restart head unit** abschließen. Aktualisierungen stehen unter **Installed** bereit. Bis zum Update kann der Store noch das bisherige Symbol anzeigen.
+4. Die Installation im Stand über **Settings → Restart head unit** abschließen. Aktualisierungen stehen unter **Installed** bereit. Bis zum Update kann der Store noch das bisherige Symbol anzeigen.
 
 Das Repository lässt sich als eigene Quelle hinzufügen. Über die Aufnahme in die Liste der vorinstallierten Quellen entscheidet das Store-Team gesondert.
 
@@ -59,8 +59,8 @@ Demodaten** die Option **Nie**. Ein Doppelstrich steht für einen fehlenden oder
 
 ## Stand und Messwerte
 
-Die [bisherigen zweisprachigen Versionen](https://github.com/Freeway6/BMWeDriveApps/pull/4) wurden erfolgreich im i4 getestet.
-Die neuen Symbole und englischen App-Namen wurden im Simulator geprüft. Die [Testliste](docs/STORE.md#in-car-checklist) beschreibt die Prüfungen im Auto.
+Ein i4-Fahrer hat [alle vier Apps mit den neuen Symbolen und englischen Namen](https://github.com/Freeway6/BMWeDriveApps/tree/29a4dd88c334a30c1a31db47d6755a27f722106f) auf iDrive 8 getestet.
+Die [Testübersicht](docs/STORE.md#checks-before-distribution) beschreibt die lokalen Prüfungen der aktuellen Pakete und die nächsten Tests im Fahrzeug.
 
 Die Kennungen für das Batteriesteuergerät (SME, `0x07`) stammen unter anderem aus den
 [OBDb-Mitschnitten zum BMW i4](https://github.com/OBDb/BMW-i4).
@@ -130,8 +130,7 @@ Die Temperaturabhängigkeit ist eine Schätzung. Charge Curve verfeinert sie mit
 
 Die Bilder zeigen die simulierte App-Fläche unter der Statusleiste von **iDrive 8** (2880 × 764 Pixel,
 hier verkleinert). Im Auto bestimmt der Renderer die tatsächliche Fläche. Auf dem breiten Display
-enthält die Ladungsliste zusätzlich die Zelltemperaturen. Auf iDrive 7 (1920 × 720) passt sich die
-Aufteilung an den verfügbaren Platz an. Ohne Renderer zeichnen die Apps eine 1600 × 520 Pixel große PNG.
+enthält die Ladungsliste zusätzlich die Zelltemperaturen. Ohne Renderer zeichnen die Apps eine 1600 × 520 Pixel große PNG.
 
 **Charge Curve**
 
@@ -174,7 +173,8 @@ LANGUAGE_UI=de tools/screens.sh
 LANGUAGE_UI=en DEMO=off tools/preview.sh
 ```
 
-`tools/screens.sh` erzeugt beide Displaygrößen, `tools/preview.sh` die Softwaredarstellung. Die Bilder liegen in
+`tools/screens.sh` zeigt die iDrive-8-Ansicht und prüft das gemeinsame Kit zusätzlich bei schmalerer Testauflösung.
+Die App-Pakete enthalten nur die Oberfläche für iDrive 8. `tools/preview.sh` erzeugt die Softwaredarstellung. Die Bilder liegen in
 `preview/<Sprache>/<on|off>/`. Für die Galerien mit ImageMagick `LANGUAGE_UI=de tools/screens.sh --docs` oder
 `LANGUAGE_UI=en tools/screens.sh --docs` aufrufen.
 
