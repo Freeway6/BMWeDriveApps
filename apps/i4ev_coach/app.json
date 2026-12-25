@@ -8,14 +8,13 @@
       "description": "Live-Verbrauch, Durchschnitt und geschätzte Reichweite verfolgen. Fahrten nach Tempo, Außentemperatur, Fahrmodus und Klima vergleichen."
     }
   },
-  "version": "0.5.1",
+  "version": "0.5.2",
   "autostart": true,
   "vendor": "custom",
   "author": "Freeway6",
   "loggingId": "I4EF",
   "iconGlyph": "gauge",
   "mguHmi": [
-    "ID7",
     "ID8"
   ],
   "signals": {

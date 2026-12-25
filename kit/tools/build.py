@@ -289,7 +289,8 @@ def build_ui(spec, language='en', hmi='ID7'):
             }]))
         # the project's own credit, last row
         repo_title, repo_link = sid(app, 'REPO_CREDITS_TITLE'), sid(app, 'REPO_CREDITS_LINK')
-        strings[repo_title] = 'iDrive 7 custom apps'
+        # [BMWeDriveApps] Credit the kit without implying a different target HMI.
+        strings[repo_title] = 'Built with the MGU App Kit'
         strings[repo_link] = 'GitHub cauliflowermossgrape · github.com/cauliflowermossgrape/idrive7-apps'
         items.append(comp('tworow', 'REPO_CREDITS', rows=[{
             'Text1stRow': {'value': repo_title, 'type': 'StringId'},
@@ -604,17 +605,24 @@ def build(app_id, language='en', preview_only=False, german=None):
     missing = fit_to_unit(manifest, spec)
     for what, loses in missing.items():
         print('  this unit has no %s - built without it: %s' % (what, loses))
-    xml, uidesc, strings, state_ids = build_ui(spec, language)
-    unicode_resources(uidesc, strings, language)
-    xml8, uidesc8, strings8, state_ids8 = build_ui(spec, language, 'ID8')
-    # its own slot names: the iDrive 7 description numbers more cells (the drop-downs' rows)
-    unicode_resources(uidesc8, strings8, language, 'SID_CN_STATIC8_')
-    assert state_ids8 == state_ids, 'iDrive 8 description must keep the iDrive 7 state ids'
-    strings.update(strings8)
-    if len(strings) > 1024:
-        raise ValueError('HMI string bundle exceeds the verified 1024-resource budget (iDrive 7 + 8)')
+    # [BMWeDriveApps] Use the same HMI selection for the Store, native screens and resources.
+    hmis = spec.get('mguHmi', ['ID7', 'ID8'])
+    prefixes = {'ID7': 'SID_CN_STATIC_', 'ID8': 'SID_CN_STATIC8_'}
+    if not isinstance(hmis, list) or not hmis or any(h not in prefixes for h in hmis):
+        raise ValueError('mguHmi must list the supported head units')
+    layouts, strings, state_ids = {}, {}, None
+    for hmi in hmis:
+        xml, ui, labels, ids = build_ui(spec, language, hmi)
+        unicode_resources(ui, labels, language, prefixes[hmi])
+        if state_ids is not None and ids != state_ids:
+            raise ValueError('HMI descriptions must share state ids')
+        state_ids = ids
+        layouts[hmi] = (xml, ui)
+        strings.update(labels)
     for lang, tbl in spec.get('strings', {}).items():
         strings.update(tbl)
+    if len(strings) > 1024:
+        raise ValueError('HMI string bundle exceeds the verified 1024-resource budget')
 
     # [BMWeDriveApps] One installable app with both native RHMI languages. Only the
     # differing static text cells are needed to override the car language at runtime.
@@ -778,14 +786,14 @@ def build(app_id, language='en', preview_only=False, german=None):
     os.makedirs(os.path.join(pr, 'variantGroups', 'Common', 'texts'))
     os.makedirs(os.path.join(pr, 'variantGroups', 'Common', 'images'))
     pj = json.loads(json.dumps(app_json))
-    # MainApp installs the uiDescription and variantGroups for the HMI the car reports (ID7 / ID8)
+    # [BMWeDriveApps] MainApp installs the layout for the HMI the car reports.
     pj['application']['uiDescriptions'] = [{'applicationFilePath': './uiDescriptions/%s/application.xml' % h,
                                             'uiDescriptionFilePath': './uiDescriptions/%s/uiDescription.json' % h, 'hmi': [h]}
-                                           for h in ('ID7', 'ID8')]
+                                           for h in hmis]
     pj['application']['variantGroups'] = [{'stringsPath': './variantGroups/Common/texts',
-                                           'resourcesPath': './variantGroups/Common/images', 'hmi': ['ID7', 'ID8'], 'brands': ['BMW']}]
+                                           'resourcesPath': './variantGroups/Common/images', 'hmi': hmis, 'brands': ['BMW']}]
     json.dump(pj, open(os.path.join(pr, 'application.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
-    for h, x, d in (('ID7', xml, uidesc), ('ID8', xml8, uidesc8)):
+    for h, (x, d) in layouts.items():
         os.makedirs(os.path.join(pr, 'uiDescriptions', h))
         open(os.path.join(pr, 'uiDescriptions', h, 'application.xml'), 'w', encoding='utf-8', newline='\n').write(x)
         json.dump(d, open(os.path.join(pr, 'uiDescriptions', h, 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
@@ -793,6 +801,8 @@ def build(app_id, language='en', preview_only=False, german=None):
         json.dump(bundle(lang), open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
     make_icon(spec, os.path.join(pr, 'variantGroups', 'Common', 'images', icon))
 
+    # The flat installer format has room for a single layout.
+    xml, uidesc = layouts[hmis[0]]
     ir = os.path.join(stage, 'rhmiData')
     os.makedirs(os.path.join(ir, 'uiDescription'))
     os.makedirs(os.path.join(ir, 'strings'))

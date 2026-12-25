@@ -16,7 +16,8 @@ needs. Local changes carry the marker `[BMWeDriveApps]`.
   and keep the locale-specific decimal separator when converting short distances to miles.
 - `runtime/i18n.js` supports exact message lookup and changing the UI language in bilingual packages.
   `runtime/mgu.js` exposes a settings refresh for the native HMI. `tools/build.py` supplies both RHMI text
-  bundles, the differences for runtime language changes, author, licence information and HMI compatibility.
+  bundles, the differences for runtime language changes, author and licence information. The build selects
+  the native UI and resource groups from each app's `mguHmi` list. All four i4 apps specify only `ID8`.
   `runtime/fonts/UFL.txt` carries the Ubuntu Font Licence.
 - `runtime/sheet.js` – six complete settings rows, including the kit's QR log.
 - `runtime/qrlog.js` translates the local log viewer's page and size labels at draw time.

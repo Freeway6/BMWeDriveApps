@@ -21,7 +21,7 @@ REPO = json.loads((ROOT / 'mgu-repo.json').read_text(encoding='utf-8'))
 APPS = REPO['apps']
 BUILD = APPS['build']
 GERMAN = json.loads((ROOT / 'i18n/de.json').read_text(encoding='utf-8'))
-HMI = ['ID7', 'ID8']
+HMI = ['ID8']
 TITLES = {
     'i4ev_charge': 'Charge Curve', 'i4ev_coach': 'Efficiency Coach',
     'i4ev_precond': 'Preconditioning', 'i4ev_regen': 'Regeneration',
@@ -64,6 +64,7 @@ class Store(unittest.TestCase):
         self.assertEqual(REPO['schema'], 1)
         self.assertEqual({folder.name for folder in folders()}, set(TITLES))
         self.assertTrue(APPS['uninstallable'])
+        self.assertEqual(APPS.get('mguHmi', HMI), HMI)
         self.assertFalse(BUILD.get('network'))
         self.assertNotIn(BUILD['sdk'], BUILD['shared'])
         for path in BUILD['shared']:
@@ -120,6 +121,12 @@ class Store(unittest.TestCase):
                     self.assertEqual(out.name, '{id}@{version}.tgz'.format(**spec))
                     with tarfile.open(out, 'r:gz') as archive:
                         self.assert_package(archive, spec, (folder / APPS['icon']).read_bytes())
+                        # The flat installer must select the same layout as the Store.
+                        with tarfile.open(out.with_suffix('.mgu'), 'r:gz') as installer:
+                            for name in ('application.xml', 'uiDescription.json'):
+                                native = archive.extractfile('package/rhmiData/uiDescriptions/ID8/' + name)
+                                flat = installer.extractfile('rhmiData/uiDescription/' + name)
+                                self.assertEqual(native.read(), flat.read())
 
     def assert_package(self, archive, spec, icon):
         def read(name):
@@ -148,7 +155,9 @@ class Store(unittest.TestCase):
                 self.assertEqual(signals[name]['attributes'], {'currentDisplayLanguage': 'rs'})
         rhmi = read('rhmiData/application.json')['application']
         self.assertEqual(rhmi['name'], spec['id'])
-        self.assertEqual([x['hmi'][0] for x in rhmi['uiDescriptions']], HMI)
+        self.assertEqual([x['hmi'] for x in rhmi['uiDescriptions']], [HMI])
+        self.assertEqual([x['hmi'] for x in rhmi['variantGroups']], [HMI])
+        self.assertFalse(any('/uiDescriptions/ID7/' in path for path in archive.getnames()))
         entry = rhmi['entryPoints'][0]
         common = 'rhmiData/variantGroups/Common/'
         packaged_icon = archive.extractfile('package/' + common + 'images/' + entry['icon'])
@@ -162,7 +171,10 @@ class Store(unittest.TestCase):
         self.assertEqual(loc['language'], 'en')
         required = {title, main_title}
         for ui_entry in rhmi['uiDescriptions']:
+            self.assertEqual(ui_entry['applicationFilePath'], './uiDescriptions/ID8/application.xml')
+            self.assertEqual(ui_entry['uiDescriptionFilePath'], './uiDescriptions/ID8/uiDescription.json')
             ui = read('rhmiData/' + ui_entry['uiDescriptionFilePath'].removeprefix('./'))
+            self.assertIn('KIT_HMI_ID8', json.dumps(ui))
             ids = re.findall(r'"value": "(SID_[A-Z0-9_]+)"', json.dumps(ui))
             self.assertIn(main_title, ids)
             required.update(ids)
@@ -172,6 +184,7 @@ class Store(unittest.TestCase):
         for tag in tags:
             lang = 'de' if tag.startswith('de_') else 'en'
             strings = read(common + 'texts/' + tag + '.json')
+            self.assertFalse(any('iDrive 7' in value for value in strings.values()))
             self.assertLessEqual(len(strings), 1024)
             self.assertFalse(required.difference(strings), tag)
             for sid in (title, main_title):

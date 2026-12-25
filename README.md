@@ -2,15 +2,15 @@
 
 [Deutsch](README.de.md) · [Store publishing and vehicle tests](docs/STORE.md) · [Report a problem](https://github.com/Freeway6/BMWeDriveApps/issues)
 
-Four independent apps for the BMW i4 (G26) and the community [MGU Store](https://github.com/robertnisipeanu/mgu-store).
-The packages include English and German for iDrive 8 and iDrive 7. Other vehicles and firmware may expose different battery signals.
+Four independent apps for the **BMW i4 (G26) with iDrive 8**, available through the community [MGU Store](https://github.com/robertnisipeanu/mgu-store).
+Each app supports English and German. The Store checks for iDrive 8. The available battery signals depend on the vehicle and its firmware.
 
 | Icon | App | What you can do | Version |
 | :---: | --- | --- | --- |
-| <img src="apps/i4ev_charge/icon.png" width="56" alt=""> | [Charge Curve](#charge-curve) | Watch charging power, compare AC and DC sessions and estimate time to target and cost in euros. | 0.6.1 |
-| <img src="apps/i4ev_coach/icon.png" width="56" alt=""> | [Efficiency Coach](#efficiency-coach) | Check live consumption, rolling averages and range. Compare trips by speed, outside temperature, drive mode and climate control. | 0.5.1 |
-| <img src="apps/i4ev_precond/icon.png" width="56" alt=""> | [Preconditioning](#preconditioning) | See how battery temperature affects DC charging now and on arrival. The app cannot start heating. | 0.5.1 |
-| <img src="apps/i4ev_regen/icon.png" width="56" alt=""> | [Regeneration](#regeneration) | Review energy recovered per trip and braking event, braking intensity and estimated range gained. | 0.5.1 |
+| <img src="apps/i4ev_charge/icon.png" width="56" alt=""> | [Charge Curve](#charge-curve) | Watch charging power, compare AC and DC sessions and estimate time to target and cost in euros. | 0.6.2 |
+| <img src="apps/i4ev_coach/icon.png" width="56" alt=""> | [Efficiency Coach](#efficiency-coach) | Check live consumption, rolling averages and range. Compare trips by speed, outside temperature, drive mode and climate control. | 0.5.2 |
+| <img src="apps/i4ev_precond/icon.png" width="56" alt=""> | [Preconditioning](#preconditioning) | See how battery temperature affects DC charging now and on arrival. The app cannot start heating. | 0.5.2 |
+| <img src="apps/i4ev_regen/icon.png" width="56" alt=""> | [Regeneration](#regeneration) | Review energy recovered per trip and braking event, braking intensity and estimated range gained. | 0.5.2 |
 
 > This is an independent community project, unaffiliated with BMW. Use the controls while parked or as a passenger.
 > The apps read vehicle data. All estimates are advisory. Follow the vehicle's instruments and instructions.
@@ -20,11 +20,11 @@ The packages include English and German for iDrive 8 and iDrive 7. Other vehicle
 1. Start with a compatible head unit running the [MGU Store](https://github.com/robertnisipeanu/mgu-store#requirements). Park the car and keep it powered during installation.
 2. Open **Sources → Add source**, enter `Freeway6/BMWeDriveApps` and choose **Branch → main**. For a build under review, select its branch instead. Use **Find branch** to locate it.
 3. Check the versions in the table above. Open **Store**, pick any of the four apps and select **Install**. The Store builds each app locally with the SDK from a stock app on the car.
-4. On iDrive 8, finish pending installs with **Settings → Restart head unit** while parked. Updates appear under **Installed**.
+4. Finish pending installs with **Settings → Restart head unit** while parked. Updates appear under **Installed**.
 
 The repository works as an added source. Inclusion among the Store's default sources is a separate maintainer decision.
-The [previous bilingual versions](https://github.com/Freeway6/BMWeDriveApps/pull/4) passed an owner's i4 tests.
-The new icons and titles have been checked in simulation. On an existing installation, the Store can show the old icon until you update the app.
+An i4 owner tested [all four apps with the new icons and English names](https://github.com/Freeway6/BMWeDriveApps/tree/29a4dd88c334a30c1a31db47d6755a27f722106f) on iDrive 8.
+The [test notes](docs/STORE.md#checks-before-distribution) cover the current packages. The Store can show an installed app's old icon until you update it.
 
 ## Choose a language
 
@@ -106,7 +106,8 @@ LANGUAGE_UI=en tools/screens.sh
 LANGUAGE_UI=de DEMO=off tools/preview.sh
 ```
 
-`tools/screens.sh` renders both full displays. `tools/preview.sh` checks the software renderer. Output is in `preview/<language>/<on|off>/`.
+`tools/screens.sh` renders the iDrive 8 display and checks the shared kit at a narrower test size. Only the iDrive 8 layout ships in the apps.
+`tools/preview.sh` checks the software renderer. Output is in `preview/<language>/<on|off>/`.
 Use `LANGUAGE_UI=en tools/screens.sh --docs` or `LANGUAGE_UI=de tools/screens.sh --docs` with ImageMagick to refresh the galleries.
 
 [MIT licence](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Kit changes](kit/README.md)
